@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace VoxelBench;
 
 // One original BenchmarkDotNet Full export and its untimed, hash-bound preflight.
-internal static class ChunkReport
+internal static partial class ChunkReport
 {
     private static readonly string[] Sizes = ["8x8x8", "16x16x16"];
     private static readonly string[] Patterns = ["Sparse", "Checkerboard"];
@@ -18,7 +18,8 @@ internal static class ChunkReport
 
     private record Check(string Revision, DateTimeOffset StartedUtc, DateTimeOffset FinishedUtc,
         string SizeLabel, string Pattern, string Operation, int CellsChecked, int QueriesChecked,
-        int Binary, int Full, string Sha256, Guid? RunId = null, string? LogSha256 = null)
+        int Binary, int Full, string Sha256, Guid? RunId = null, string? LogSha256 = null,
+        string? Profile = null, string? BenchHead = null, string? RunnerSha256 = null)
     {
         public bool Access => Operation == "IsSet";
         public string Key => $"{SizeLabel} {Pattern} bool {Operation}";
@@ -32,7 +33,8 @@ internal static class ChunkReport
         string HardwareIntrinsics, Stats Statistics, SampleTime[] Measurements, Allocation? Memory = null);
     private record Allocation(long? BytesAllocatedPerOperation);
     private record Stats(int N, double Median, double StandardDeviation);
-    private record SampleTime(string IterationMode, string IterationStage, long Operations, double Nanoseconds);
+    internal record SampleTime(string IterationMode, string IterationStage, long Operations, double Nanoseconds,
+        int LaunchIndex = 0, int IterationIndex = 0);
 
     private static T Load<T>(string file) where T : class
     {
@@ -42,7 +44,7 @@ internal static class ChunkReport
 
     public static string Read(string raw, string hash) => Render(Validate(raw, hash));
 
-    public static string Matrix(string directory)
+    public static string Matrix(string directory, string? profile = null)
     {
         var files = Directory.GetFiles(directory);
         var pairs = new Dictionary<string, (Result Result, string File)>();
@@ -51,7 +53,7 @@ internal static class ChunkReport
         {
             try
             {
-                var result = Validate(raw, Archive.Hash(raw));
+                var result = Validate(raw, Archive.Hash(raw), profile);
                 var check = result.Check;
                 if (!pairs.TryAdd(check.Key, (result, raw)))
                     throw new InvalidDataException($"Doppeltes Paar: {check.Key}.");
@@ -66,10 +68,11 @@ internal static class ChunkReport
             }
         }
 
-        var missing = Cases().Except(pairs.Keys).ToArray();
+        string[] required = profile == "pilot" ? ["8x8x8 Sparse bool CountSetBits"] : Cases().ToArray();
+        var missing = required.Except(pairs.Keys).ToArray();
         if (missing.Length > 0)
             throw new InvalidDataException($"Fehlende Paare: {string.Join(", ", missing)}. Keine Wertung.");
-        if (files.Length != 3 * pairs.Count)
+        if (files.Length != 3 * pairs.Count || pairs.Count != required.Length)
             throw new InvalidDataException("Überzählige Prüfbelege oder Logs. Keine Wertung.");
 
         var first = pairs.Values.First().Result;
@@ -77,6 +80,7 @@ internal static class ChunkReport
         foreach (var (result, _) in pairs.Values.OrderBy(p => p.Result.Check.StartedUtc))
         {
             if (result.Check.RunId != first.Check.RunId || result.Export.HostEnvironmentInfo != first.Export.HostEnvironmentInfo ||
+                result.Check.BenchHead != first.Check.BenchHead || result.Check.RunnerSha256 != first.Check.RunnerSha256 ||
                 result.Job != first.Job || result.Binary.HardwareIntrinsics != first.Binary.HardwareIntrinsics ||
                 result.Check.StartedUtc < previousEnd || result.Check.StartedUtc == result.Check.FinishedUtc)
                 throw new InvalidDataException($"{result.Check.Key}: gemischter Laufkontext oder Zeitüberschneidung. Keine Wertung.");
@@ -84,14 +88,22 @@ internal static class ChunkReport
         }
 
         var text = new StringBuilder();
-        text.AppendLine($"Matrix {first.Check.RunId:N} | 12/12 gültige Paare | vollständig");
-        text.AppendLine("Diagnose (ShortRun) auf diesem Rechner. Keine allgemeine Leistungsaussage.");
-        foreach (var key in Cases())
+        string label = profile == null ? "gültige Paare" : "erfasste Paare";
+        text.AppendLine($"Matrix {first.Check.RunId:N} | {required.Length}/{required.Length} {label} | vollständig");
+        if (profile == null)
+            text.AppendLine("Diagnose (ShortRun) auf diesem Rechner. Keine allgemeine Leistungsaussage.");
+        else
+        {
+            text.AppendLine($"Langprofil {profile} | VoxelBench HEAD {first.Check.BenchHead} | Runner SHA256 {first.Check.RunnerSha256}");
+            text.AppendLine("Alle Messwerte einschließlich Ausreißern. Nur dieser Rechner, wiederholte Lesezugriffe.");
+        }
+        foreach (var key in required)
         {
             var (result, raw) = pairs[key];
             text.AppendLine();
             text.AppendLine($"Rohdaten: raw/{Path.GetFileName(raw)} (+ .check.json und .log)");
             text.Append(Render(result, single: false));
+            if (profile != null) AppendLaunches(text, result, raw + ".log");
             text.AppendLine("Warnungen: " + string.Join(" | ", Warnings(raw + ".log").Distinct().DefaultIfEmpty("keine erkannt")));
         }
         return text.ToString();
@@ -124,10 +136,14 @@ internal static class ChunkReport
         }
     }
 
-    private static Result Validate(string raw, string hash)
+    private static Result Validate(string raw, string hash, string? profile = null)
     {
         var check = Load<Check>(raw + ".check.json");
         ValidateCheck(check, hash);
+        if (check.Profile != profile || (profile != null &&
+            (check.BenchHead?.Length != 40 || !check.BenchHead.All(char.IsAsciiHexDigit) ||
+             check.RunnerSha256?.Length != 64 || !check.RunnerSha256.All(char.IsAsciiHexDigit))))
+            throw new InvalidDataException("Profil oder Runner-Revision stimmt nicht.");
         var export = Load<Export>(raw);
         var host = export.HostEnvironmentInfo;
         if (host.BenchmarkDotNetVersion != "0.15.6" || host.Configuration != "RELEASE")
@@ -153,11 +169,13 @@ internal static class ChunkReport
     {
         var rows = new Dictionary<string, Row>();
         string type = check.Access ? "BinaryChunkAccessBenchmarks" : "BinaryChunkCountingBenchmarks";
+        bool extended = check.Profile != null;
+        if (extended) type = "LongReads";
         string binary = "Binary_" + check.Operation, full = "Full_" + check.Operation;
         string? job = null, hardware = null;
         foreach (var row in benchmarks)
         {
-            if (row is null || row.Namespace != "VoxelNexus.Benchmarks" || row.Type != type ||
+            if (row is null || row.Namespace != (extended ? "VoxelBench.Benchmarks" : "VoxelNexus.Benchmarks") || row.Type != type ||
                 (row.Method != binary && row.Method != full) || !rows.TryAdd(row.Method, row))
                 throw new InvalidDataException("Falsche Suite, unbekannte oder doppelte Methode.");
             var parameters = row.Parameters.Split('&');
@@ -168,10 +186,12 @@ internal static class ChunkReport
             // 0.15.6 only provides the job in DisplayInfo. Compare it without method and parameters.
             string prefix = $"{type}.{row.Method}: ";
             int end = row.DisplayInfo.IndexOf(" [", StringComparison.Ordinal);
-            if (!row.DisplayInfo.StartsWith(prefix + "ShortRun(", StringComparison.Ordinal) || end <= prefix.Length ||
+            if (!row.DisplayInfo.StartsWith(prefix + (extended ? "LongReads(" : "ShortRun("), StringComparison.Ordinal) || end <= prefix.Length ||
                 row.DisplayInfo[end..] != $" [{string.Join(", ", parameters)}]")
                 throw new InvalidDataException("Unbekannter Benchmark-Job.");
             string current = row.DisplayInfo[prefix.Length..end];
+            if (extended && current != LongJob)
+                throw new InvalidDataException("Abweichende Einstellungen des Langprofils.");
             job ??= current;
             hardware ??= row.HardwareIntrinsics;
             if (job != current || hardware != row.HardwareIntrinsics)
@@ -208,6 +228,7 @@ internal static class ChunkReport
                 continue;
             }
             text.AppendLine(key);
+            if (check.Profile != null) continue;
             foreach (var row in new[] { binary, full })
             {
                 var s = row.Statistics;

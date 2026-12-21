@@ -134,7 +134,109 @@ public class ChunkTests : IDisposable
         Assert.Empty(temp.GetDirectories());
     }
 
-    private string MatrixFixture()
+    [Theory]
+    [InlineData("pilot")]
+    [InlineData("long")]
+    public void SeparatesShortAndLongProfiles(string profile)
+    {
+        Fixture(change: (_, check) => check["Profile"] = profile);
+        Assert.Throws<InvalidDataException>(() => Archive.Chunks(Raw, temp.FullName));
+        string input = MatrixFixture();
+        var error = Assert.Throws<InvalidDataException>(() => Archive.Matrix(input, temp.FullName, profile));
+        Assert.Contains("Profil", error.Message);
+        Assert.Equal(input, Assert.Single(temp.GetDirectories()).FullName);
+    }
+
+    [Theory]
+    [InlineData("stable")]
+    [InlineData("short")]
+    [InlineData("duplicate pid")]
+    [InlineData("wrong job")]
+    [InlineData("missing log count")]
+    [InlineData("unstable")]
+    public void PilotRequiresSixCompleteStableProcesses(string scenario)
+    {
+        var input = temp.CreateSubdirectory("pilot").FullName;
+        Fixture(change: (rows, check) =>
+        {
+            LongFixture(rows, check, Raw, scenario);
+            check["Profile"] = "pilot";
+            check["RunId"] = Guid.NewGuid();
+        });
+        foreach (var file in Directory.GetFiles(temp.FullName))
+            File.Move(file, Path.Combine(input, Path.GetFileName(file)));
+        string Import() => Archive.Matrix(input, temp.FullName, "pilot");
+        if (scenario == "stable")
+        {
+            var report = File.ReadAllText(Import());
+            Assert.Contains("Paar stabil", report);
+            Assert.Equal(6, report.Split("n=15").Length - 1);
+            Assert.Throws<InvalidDataException>(() => Archive.Matrix(input, temp.FullName, "long"));
+        }
+        else
+        {
+            var error = Assert.Throws<InvalidDataException>(Import);
+            if (scenario is "short" or "unstable") Assert.Contains("Keine Matrix", error.Message);
+            Assert.Equal(input, Assert.Single(temp.GetDirectories()).FullName);
+        }
+    }
+
+    private static void LongFixture(JsonNode rows, JsonNode check, string path, string scenario, int pid = 100)
+    {
+        var log = new List<string>();
+        foreach (var row in rows.AsArray())
+        {
+            var samples = LongTests.Samples();
+            if (scenario == "short")
+            {
+                int index = Array.FindIndex(samples, m => m.IterationMode == "Workload" && m.IterationStage == "Actual");
+                samples[index] = samples[index] with { Nanoseconds = 99_999_999 };
+            }
+            if (scenario == "unstable")
+                samples[^1] = samples[^1] with { Nanoseconds = 30_000_000 };
+            row!["Measurements"] = JsonSerializer.SerializeToNode(samples);
+            row["Statistics"] = JsonSerializer.SerializeToNode(new
+            {
+                N = 45, Median = 90, StandardDeviation = scenario == "unstable" ? 80 / Math.Sqrt(45) : 0
+            });
+            row["Namespace"] = "VoxelBench.Benchmarks";
+            row["Type"] = "LongReads";
+            string job = scenario == "wrong job" ? "LongReads(LaunchCount=1)" : ChunkReport.LongJob;
+            string display = $"LongReads.{row["Method"]}: {job} [{row["Parameters"]!.ToString().Replace("&", ", ")}]";
+            row["DisplayInfo"] = display;
+            log.Add("// Benchmark: " + display);
+            for (int launch = 1; launch <= 3; launch++)
+            {
+                if (scenario != "duplicate pid") pid++;
+                log.Add($"// Launch: {launch} / 3");
+                log.Add($"VBH pid={pid} priority=Normal qos=userInitiated uptime=load averages: 1 1 1");
+                foreach (var m in samples.Where(m => m.LaunchIndex == launch && m.IterationMode == "Workload" &&
+                    m.IterationStage == "Actual" && (scenario != "missing log count" || m.IterationIndex != 1)))
+                    log.Add(FormattableString.Invariant($"WorkloadActual {m.IterationIndex}: {m.Operations} op, {m.Nanoseconds:F2} ns, ..."));
+                log.Add($"// Benchmark Process {pid} has exited with code 0.");
+            }
+        }
+        File.WriteAllLines(path + ".log", log);
+        check["Profile"] = "long";
+        check["BenchHead"] = new string('a', 40);
+        check["RunnerSha256"] = new string('b', 64);
+        check["LogSha256"] = Archive.Hash(path + ".log");
+    }
+
+    [Fact]
+    public void CompleteLongMatrixKeepsUnstablePairButExcludesItFromPerformanceResults()
+    {
+        var input = MatrixFixture(extended: true);
+        var report = File.ReadAllText(Archive.Matrix(input, temp.FullName, "long"));
+        Assert.Equal(11, report.Split("Paar stabil").Length - 1);
+        Assert.Equal(1, report.Split("Paar ausgeschlossen").Length - 1);
+        Assert.Equal(72, report.Split("n=15").Length - 1);
+        Assert.Contains("ns/1024 Abfragen", report);
+        Assert.Contains("ns/Chunk", report);
+        Assert.Throws<InvalidDataException>(() => Archive.Matrix(input, temp.FullName));
+    }
+
+    private string MatrixFixture(bool extended = false)
     {
         var input = temp.CreateSubdirectory("input").FullName;
         var id = Guid.NewGuid();
@@ -148,14 +250,15 @@ public class ChunkTests : IDisposable
         {
             string path = Path.Combine(input, $"{index}.json");
             File.WriteAllText(path + ".log", "// Failed to set up high priority\n// * Warnings *\nMinIterationTime\n// * Legends *\nIgnore");
-            Fixture(op, edge, pattern, (_, check) =>
+            Fixture(op, edge, pattern, (rows, check) =>
             {
                 check["Binary"] = expected;
                 check["Full"] = expected;
                 check["StartedUtc"] = $"2026-01-01T10:{index:D2}:00Z";
                 check["FinishedUtc"] = $"2026-01-01T10:{index:D2}:30Z";
                 check["RunId"] = id;
-                check["LogSha256"] = Archive.Hash(path + ".log");
+                if (extended) LongFixture(rows, check, path, index == 0 ? "unstable" : "stable", 100 + 10 * index);
+                else check["LogSha256"] = Archive.Hash(path + ".log");
             });
             File.Move(Raw, path);
             File.Move(Raw + ".check.json", path + ".check.json");

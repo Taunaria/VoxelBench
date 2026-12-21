@@ -2,7 +2,8 @@
 
 Die .NET-10-CLI importiert pro Aufruf entweder eine vollständige JSONL-Datei des
 VoxelNexus-Runners für Full/Flex-Konvertierungen (#414), ein geprüftes
-[BenchmarkDotNet-Paar](#chunk-vergleich) oder die [vollständige Matrix](#vollständige-matrix)
+[BenchmarkDotNet-Paar](#chunk-vergleich), die [vollständige Matrix](#vollständige-matrix)
+oder Messdaten aus dem [Langprofil](#langprofil-und-wiederholbarkeit)
 für BinaryChunk und FullChunk&lt;bool&gt;.
 Ein Smoke-Lauf prüft die Messkette.
 Er erlaubt keine Aussage zur Release-Performance.
@@ -168,3 +169,61 @@ ganzem Chunk. Fehlende Allokationswerte erscheinen als k.A. Auch eine
 vollständige ShortRun-Matrix dient nur zur Diagnose auf diesem Rechner.
 Das optionale Python-Skript prüft die Kopien, die zeitliche Reihenfolge und
 die Rückgaben und rechnet die Statistik aus den Rohzeiten unabhängig nach.
+
+### Langprofil und Wiederholbarkeit
+
+Die kurze Diagnose erbt `[IterationSetup]` aus der Quellsuite. BenchmarkDotNet
+0.15.6 führt damit im ShortRun nur einen Aufruf pro Iteration aus
+(`InvocationCount=1`, `UnrollFactor=1`). Die drei Messwerte aus #1064
+erlauben keine Aussage über die Wiederholbarkeit. Die Langmessung nutzt
+eigene Benchmark-Methoden in `LongReads`. Sie rufen jeweils genau eine
+unveränderte, nur lesende Originalmethode auf und geben deren Ergebnis zurück.
+Die beiden Originalobjekte werden einmal im globalen Setup vorbereitet.
+Gemessen wird wiederholtes Lesen, einschließlich der Kosten des Methodenaufrufs.
+Die Bezugsgrößen und die Abdeckung von IsSet bleiben wie beim Einzelpaar.
+
+Nach dem Release-Build wie oben ausführen. Zusätzlich werden `uptime` und
+`shasum` benötigt. Auf dem Messrechner währenddessen keine weiteren Lasttests
+starten. Für den Pilot allein genügt `--pilot`. `--long` enthält einen eigenen
+Pilotlauf und führt nur bei Erfolg die zwölf Paare separat nacheinander aus.
+
+```bash
+set -euo pipefail
+log=$(mktemp)
+bash tools/run-chunk-pair.sh /pfad/zu/VoxelNexus --long 2>&1 | tee "$log"
+matrix=$(tail -1 "$log")
+dotnet run -c Release --no-build --project src -- long-matrix "$matrix"
+```
+
+Der Pilot prüft 8³ Sparse CountSetBits. Das Skript ruft dafür `long-pilot`
+auf. Die CLI archiviert einen bestandenen Piloten unter `artifacts/long-pilots`
+und eine vollständig erfasste Matrix unter `artifacts/long-matrices`. Die
+Rohdaten jedes Laufs in `raw/` sind mit dem jeweiligen CLI-Befehl erneut
+importierbar. Der erste Ausgabepfad des Skripts enthält auch bei Abbruch
+die vorhandenen Rohdaten. Ein abgelehnter Pilot liefert Exitcode 1.
+Die drei Profile ShortRun, Pilot und Langmatrix lassen sich nicht mischen.
+Die Laufbelege enthalten den VoxelBench-HEAD zum Messzeitpunkt und zusätzlich
+SHA-256 über den verketteten Runner-Quelltext (erst *.cs, dann *.csproj).
+Lokale Änderungen können vom HEAD abweichen.
+
+BenchmarkDotNet kalibriert die Aufrufzahl pro Methode und Prozess auf
+500 ms Zielzeit. Tiered Compilation ist für diesen Job deaktiviert. Auf
+macOS fordert der Messthread die Ausführungsklasse User Initiated an und
+prüft die Einstellung. Prozesspriorität und die von `uptime` gemeldete
+Systemlast sind Momentaufnahmen beim Setup. Die Last ist kein CPU-Prozentwert.
+Das Protokoll dokumentiert auch fehlgeschlagene Prioritätserhöhungen.
+
+Pro Methode gibt es drei Prozessstarts mit je fünf Aufwärm- und 15 Messiterationen.
+Der Bericht prüft die tatsächliche Dauer anhand von Workload/Actual und die
+Aufrufzahlen gegen das Prozesslog. Er verwendet für die Statistik je Start
+Workload/Result nach Abzug des Messaufwands, pro Zeile Nanoseconds / Operations.
+Kein automatisches Entfernen von Ausreißern. SD ist die Stichprobenstandardabweichung,
+CV ist SD geteilt durch den Mittelwert. Die relative Spannweite ist die Differenz
+zwischen größtem und kleinstem Startmedian geteilt durch den Median der drei
+Startmediane. Die Allokation gilt je Aufruf für die gesamte Methode.
+
+Sobald eine Messiteration unter 100 ms liegt, ein CV über 10 % liegt oder
+die relative Spannweite 10 % übersteigt, entfällt die Leistungswertung für
+das ganze Paar. Die 10-%-Regel ist eine konservative Warnschwelle. Die Matrix
+zeigt solche Fälle zur Diagnose. Fehlende Starts, widersprüchliche Belege
+und unvollständige Matrizen brechen den Import ab.

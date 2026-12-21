@@ -3,17 +3,25 @@ using System.Text.Json;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Exporters.Json;
 using BenchmarkDotNet.Filters;
+using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
+using Perfolizer.Horology;
+using Perfolizer.Mathematics.OutlierDetection;
+using VoxelBench.Benchmarks;
 using VoxelNexus.Benchmarks;
 
-if (args is [var revision, "--matrix"])
+if (args is [_, "--matrix"] or [_, "--pilot" or "--long", _, _])
 {
     var run = Guid.NewGuid();
-    string root = Directory.CreateDirectory(Path.GetFullPath($"../matrix-{run:N}")).FullName;
-    foreach (string edge in new[] { "8", "16" })
-    foreach (string pattern in new[] { "Sparse", "Checkerboard" })
-    foreach (string operation in new[] { "IsSet", "CountSetBits", "CountClearBits" })
-        Measure(revision, edge, pattern, operation, run, root);
+    string profile = args[1][2..];
+    string root = Directory.CreateDirectory(Path.GetFullPath($"../{profile}-{run:N}")).FullName;
+    if (profile == "pilot")
+        Measure(args[0], "8", "Sparse", "CountSetBits", run, root, profile);
+    else
+        foreach (string edge in new[] { "8", "16" })
+        foreach (string pattern in new[] { "Sparse", "Checkerboard" })
+        foreach (string operation in new[] { "IsSet", "CountSetBits", "CountClearBits" })
+            Measure(args[0], edge, pattern, operation, run, root, profile);
     Console.WriteLine(root);
 }
 else if (args is [var source, "8" or "16", "Sparse" or "Checkerboard",
@@ -22,9 +30,10 @@ else if (args is [var source, "8" or "16", "Sparse" or "Checkerboard",
 else
     throw new ArgumentException("Expected revision and --matrix or edge, pattern and operation.");
 
-static string Measure(string revision, string edge, string occupancy, string operation,
-    Guid? run = null, string? root = null)
+string Measure(string revision, string edge, string occupancy, string operation,
+    Guid? run = null, string? root = null, string profile = "matrix")
 {
+    bool extended = profile != "matrix";
     var start = DateTimeOffset.UtcNow;
     string size = $"{edge}x{edge}x{edge}";
     var pattern = Enum.Parse<OccupancyPattern>(occupancy);
@@ -34,10 +43,14 @@ static string Measure(string revision, string edge, string occupancy, string ope
         .AddExporter(JsonExporter.Full)
         .AddFilter(new SimpleFilter(c => methods.Contains(c.Descriptor.WorkloadMethod.Name)
             && Equals(c.Parameters["SizeLabel"], size) && Equals(c.Parameters["Pattern"], pattern)));
+    if (extended)
+        config.AddJob(Job.Default.WithId("LongReads").WithLaunchCount(3).WithWarmupCount(5)
+            .WithIterationCount(15).WithIterationTime(TimeInterval.FromMilliseconds(500))
+            .WithEnvironmentVariable("DOTNET_TieredCompilation", "0").WithOutlierMode(OutlierMode.DontRemove));
     string key = $"{size}-{occupancy}-{operation}";
     if (root != null)
-        config.WithArtifactsPath(Path.GetFullPath($"../bdn-{key}"));
-    using var selection = BenchmarkConverter.TypeToBenchmarks(type, config);
+        config.WithArtifactsPath(Path.GetFullPath($"../bdn-{run:N}-{key}"));
+    using var selection = BenchmarkConverter.TypeToBenchmarks(extended ? typeof(LongReads) : type, config);
     if (!selection.BenchmarksCases.Select(c => c.Descriptor.WorkloadMethod.Name).Order().SequenceEqual(methods))
         throw new InvalidDataException("Expected exactly the requested Binary and Full cases.");
 
@@ -54,7 +67,10 @@ static string Measure(string revision, string edge, string occupancy, string ope
     int Invoke(string method)
     {
         suite.IterationSetup();
-        return (int)type.GetMethod(method)!.Invoke(suite, null)!;
+        var call = type.GetMethod(method)!.CreateDelegate<Func<int>>(suite);
+        int value = call();
+        if (extended && call() != value) throw new InvalidDataException("Read was not repeatable.");
+        return value;
     }
     int binary = Invoke(methods[0]);
     int full = Invoke(methods[1]);
@@ -79,7 +95,9 @@ static string Measure(string revision, string edge, string occupancy, string ope
         Revision = revision, StartedUtc = start, FinishedUtc = DateTimeOffset.UtcNow,
         SizeLabel = size, Pattern = occupancy, Operation = operation,
         CellsChecked = cells, QueriesChecked = queries, Binary = binary, Full = full,
-        Sha256 = Hash(file), RunId = run, LogSha256 = logHash
+        Sha256 = Hash(file), RunId = run, LogSha256 = logHash,
+        Profile = extended ? profile : null, BenchHead = extended ? args[2] : null,
+        RunnerSha256 = extended ? args[3] : null
     };
     using (var output = File.Open(file + ".check.json", FileMode.CreateNew))
         JsonSerializer.Serialize(output, evidence);

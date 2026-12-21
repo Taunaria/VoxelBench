@@ -7,20 +7,25 @@ using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 bool chunks = args is ["chunks", _];
-bool matrix = args is ["matrix", _];
+bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
 if (!chunks && !matrix && !conversions)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
-    Console.Error.WriteLine("        VoxelBench matrix <Messverzeichnis>");
+    Console.Error.WriteLine("        VoxelBench matrix|long-pilot|long-matrix <Messverzeichnis>");
     return 2;
 }
 
 try
 {
-    var report = matrix ? Archive.Matrix(args[1], "artifacts/matrices")
+    var report = matrix ? args[0] switch
+        {
+            "long-pilot" => Archive.Matrix(args[1], "artifacts/long-pilots", "pilot"),
+            "long-matrix" => Archive.Matrix(args[1], "artifacts/long-matrices", "long"),
+            _ => Archive.Matrix(args[1], "artifacts/matrices")
+        }
         : chunks ? Archive.Chunks(args[1], "artifacts/chunks")
         : Archive.Import(args[1], "artifacts/runs", args.ElementAtOrDefault(2), args.ElementAtOrDefault(3));
     Console.WriteLine(File.ReadAllText(report));
@@ -58,7 +63,7 @@ namespace VoxelBench
                 return ChunkReport.Read(raw, Hash(raw));
             });
 
-        public static string Matrix(string input, string root)
+        public static string Matrix(string input, string root, string? profile = null)
             => Publish(root, directory =>
             {
                 var raw = Directory.CreateDirectory(Path.Combine(directory, "raw")).FullName;
@@ -69,7 +74,7 @@ namespace VoxelBench
                         throw new InvalidDataException($"Unerwartete Matrixdatei: {Path.GetFileName(file)}.");
                     File.Copy(file, Path.Combine(raw, Path.GetFileName(file)));
                 }
-                return ChunkReport.Matrix(raw);
+                return ChunkReport.Matrix(raw, profile);
             });
 
         internal static string Hash(string path)
