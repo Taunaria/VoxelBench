@@ -1,0 +1,11 @@
+{
+  "chatGPT-project": "VoxelBench",
+  "codex-project": "VoxelBench",
+  "ctf-projekt": {
+    "key": "VBH",
+    "name": "VoxelBench"
+  },
+  "github": {
+    "repository_url": "https://github.com/Taunaria/VoxelBench"
+  }
+}
