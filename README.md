@@ -1,7 +1,9 @@
 # VoxelBench
 
-Die .NET-10-CLI importiert **eine** vollständige JSONL-Datei des VoxelNexus-Runners
-für Full/Flex-Konvertierungen (#414). Ein Smoke-Lauf prüft die Messkette.
+Die .NET-10-CLI importiert pro Aufruf entweder eine vollständige JSONL-Datei des
+VoxelNexus-Runners für Full/Flex-Konvertierungen (#414) oder ein geprüftes
+[BenchmarkDotNet-Paar](#chunk-vergleich) für BinaryChunk und FullChunk&lt;bool&gt;.
+Ein Smoke-Lauf prüft die Messkette.
 Er erlaubt keine Aussage zur Release-Performance.
 
 ## Schnellstart
@@ -78,3 +80,51 @@ zugewiesenen Bytes pro Chunk. GC 0/1/2 zeigt separat die Mediane der
 Speicherbereinigungen pro Chunk und Generation. Die absolute Prozessspitze
 (RSS in Bytes) enthält auch Start, Eingabedaten, Prüfung und JIT-Kompilierung.
 Die Speicherabschätzungen fullMemory/flexMemory bleiben in den Rohdaten.
+
+## Chunk-Vergleich
+
+Nach dem Release-Build im Repository-Stamm mit Bash, Git, tar, .NET SDK 10
+und Zugriff auf die VoxelNexus-Paketquellen ausführen. Der angegebene lokale
+Klon muss den Commit `a65c24eccb1128dd277074d41ad013b059f2ae96` enthalten.
+
+```bash
+set -euo pipefail
+log=$(mktemp)
+bash tools/run-chunk-pair.sh /pfad/zu/VoxelNexus | tee "$log"
+dotnet run -c Release --no-build --project src -- chunks "$(tail -1 "$log")"
+```
+
+Der Standardlauf misst nur **8³ Sparse CountSetBits**. Der Helfer entpackt den
+festen Commit per `git archive` in ein neues temporäres Verzeichnis und baut
+`tools/ChunkPair` dort neben der Kopie. Der ursprüngliche Arbeitsbaum bleibt
+unberührt. Die erste Ausgabezeile nennt das Verzeichnis mit dem Benchmark-Log,
+die letzte den vollständigen JSON-Export. Das Verzeichnis bleibt zur Prüfung erhalten.
+
+Für einen anderen einzelnen Fall dem Skript nach dem Repository-Pfad alle drei
+Argumente übergeben, z. B. `16 Checkerboard IsSet`. Zulässig sind Kanten 8 und 16,
+Sparse und Checkerboard sowie die folgenden Paare der regulären Suite.
+
+| Operation | Originalmethoden | Bezugsgröße |
+| --- | --- | --- |
+| IsSet | Binary_IsSet und Full_IsSet | 1.024 Leseabfragen pro Aufruf |
+| CountSetBits | Binary_CountSetBits und Full_CountSetBits | belegte Zellen im gesamten Chunk |
+| CountClearBits | Binary_CountClearBits und Full_CountClearBits | freie Zellen im gesamten Chunk |
+
+Die Leseabfragen treffen bei 8³ jede Zelle zweimal, bei 16³ nur das erste
+Viertel. Die automatische Referenz der Zugriffsgruppe ist ein Schreibzugriff.
+VoxelBench zeigt deshalb die beiden Methoden direkt nebeneinander.
+
+Vor der Zeitmessung prüft der Helfer mit dem gemeinsamen Original-Setup alle
+Zellen, beide Antworten je Koordinate gegen die erwartete Folge und die Rückgaben
+der beiden Originalmethoden. Die Muster sind deterministisch (Offset 0).
+Der Full-Export von BenchmarkDotNet 0.15.6 enthält keine Rückgaben. Der Helfer
+speichert den Prüfbeleg neben dem Export als `<datei>.check.json` mit dessen SHA-256.
+Nur zusammengehörige Dateien aus einem vertrauenswürdigen Lauf verwenden.
+Fehlende Gegenstücke, Abweichungen oder beschädigte Daten führen zu Exitcode 1.
+
+Jeder erfolgreiche Import bewahrt beide Dateien und `report.txt` unter
+`artifacts/chunks/<ID>/` auf. Die elf übrigen Fälle sind als Lücken ausgewiesen.
+Der Import prüft Median, Stichproben-Standardabweichung und Anzahl anhand von
+`Nanoseconds / Operations` der Zeilen mit `Workload/Result`. Die Zeit gilt in ns
+je Aufruf, die Allokation in Bytes je Aufruf. Kurze Iterationen können stark
+streuen. Keine Hochrechnung auf andere Rechner oder Vermischung mit JSONL-Daten.

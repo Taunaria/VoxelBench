@@ -6,17 +6,20 @@ using System.Text.Json;
 using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-if (args is not ["import", _, ..] || args.Length is not (2 or 4) ||
-    (args.Length == 4 && (args[2] is not ("Release" or "Debug") ||
-        !long.TryParse(args[3], out var ram) || ram <= 0)))
+bool chunks = args is ["chunks", _];
+bool conversions = args is ["import", _] ||
+    (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
+if (!chunks && !conversions)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
+    Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
     return 2;
 }
 
 try
 {
-    var report = Archive.Import(args[1], "artifacts/runs", args.ElementAtOrDefault(2), args.ElementAtOrDefault(3));
+    var report = chunks ? Archive.Chunks(args[1], "artifacts/chunks")
+        : Archive.Import(args[1], "artifacts/runs", args.ElementAtOrDefault(2), args.ElementAtOrDefault(3));
     Console.WriteLine(File.ReadAllText(report));
     Console.WriteLine(Path.GetFullPath(report));
     return 0;
@@ -33,28 +36,44 @@ namespace VoxelBench
     internal static class Archive
     {
         public static string Import(string input, string root, string? configuration = null, string? ram = null)
+            => Publish(root, directory =>
+            {
+                var raw = Path.Combine(directory, "raw.jsonl");
+                File.Copy(input, raw);
+                var run = Runner.Read(File.ReadLines(raw, new UTF8Encoding(false, true)));
+                return $"JSONL SHA256 {Hash(raw)}\n" +
+                    $"Messrechner (angegeben): Konfiguration {configuration ?? "k.A."}, RAM [B] {ram ?? "k.A."}\n" +
+                    run.Report();
+            });
+
+        public static string Chunks(string input, string root)
+            => Publish(root, directory =>
+            {
+                var raw = Path.Combine(directory, "raw.json");
+                File.Copy(input, raw);
+                File.Copy(input + ".check.json", raw + ".check.json");
+                return ChunkReport.Read(raw, Hash(raw));
+            });
+
+        private static string Hash(string path)
+        {
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+
+        private static string Publish(string root, Func<string, string> read)
         {
             var id = Guid.NewGuid().ToString("N");
             var directory = Path.Combine(root, id);
             var pending = Directory.CreateDirectory(directory + ".partial");
             try
             {
-                var raw = Path.Combine(pending.FullName, "raw.jsonl");
-                File.Copy(input, raw);
-                var run = Runner.Read(File.ReadLines(raw, new UTF8Encoding(false, true)));
-                string hash;
-                using (var stream = File.OpenRead(raw))
-                    hash = Convert.ToHexStringLower(SHA256.HashData(stream));
+                var report = read(pending.FullName);
                 var version = typeof(Archive).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-                var header = $"""
-                    Lauf {id} | Import UTC {DateTimeOffset.UtcNow:O}
-                    VoxelBench {version} | JSONL SHA256 {hash}
-                    Messrechner (angegeben): Konfiguration {configuration ?? "k.A."}, RAM [B] {ram ?? "k.A."}
-                    """;
                 using (var writer = new StreamWriter(Path.Combine(pending.FullName, "report.txt")))
                 {
-                    writer.WriteLine(header);
-                    writer.Write(run.Report());
+                    writer.WriteLine($"Lauf {id} | Import UTC {DateTimeOffset.UtcNow:O}");
+                    writer.Write($"VoxelBench {version} | {report}");
                 }
                 Directory.Move(pending.FullName, directory);
                 return Path.Combine(directory, "report.txt");
