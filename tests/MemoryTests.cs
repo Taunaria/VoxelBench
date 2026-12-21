@@ -93,6 +93,30 @@ public class MemoryTests : IDisposable
         Assert.Contains(cases.EnumerateArray(), c => c.GetProperty("Occupied").GetInt32() == 512);
     }
 
+    [Fact]
+    public void HtmlRechecksSummaryAndRejectsRunIdConflicts()
+    {
+        string input = Fixture(r => r.ProcessId == 1 ? r with { PeakRssBytes = null } : r);
+        string folder = Path.Combine(temp.FullName, "memory");
+        var report = Archive.Memory(input, folder);
+        var run = Assert.Single(HtmlReport.Scan(temp.FullName).Runs);
+        Assert.Contains(run.Rows, r => r.Operation == "Prozessspitze" && r.Metrics[0].Median == null);
+        Assert.Contains(run.Rows, r => r.Operation == "IsSet" && r.Metrics[0].Median == 0);
+
+        var lines = File.ReadAllLines(input);
+        lines[0] += " ";
+        File.WriteAllLines(input, lines);
+        Archive.Memory(input, folder);
+        var conflict = HtmlReport.Scan(temp.FullName);
+        Assert.Empty(conflict.Runs);
+        Assert.Contains("Lauf-ID", Assert.Single(conflict.Issues));
+
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(report)!, "summary.json"), "{}");
+        var partial = HtmlReport.Scan(temp.FullName);
+        Assert.Single(partial.Runs);
+        Assert.Contains("summary.json", Assert.Single(partial.Issues));
+    }
+
     [Theory]
     [InlineData("outlier")]
     [InlineData("negative")]

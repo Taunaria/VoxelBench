@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Report.html" />
     <InternalsVisibleTo Include="VoxelBench.Tests" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>VoxelBench · Messarchiv</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f8;color:#182c42;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1260px;margin:auto;padding:0 32px}
+header{background:#12283c;color:white;border-bottom:4px solid #21b7a3}
+header>div,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header>div{height:66px}
+header b{font-size:20px;letter-spacing:-.6px}
+header b:before{content:"";display:inline-block;width:17px;height:19px;vertical-align:-2px;margin-right:11px;background:linear-gradient(30deg,#29bda8 50%,#8ce9d9 50%);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+header span,.tag{font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+header span{color:#8ce9d9}
+h1,h2,h3,p{margin:0}
+h1{font-size:32px;letter-spacing:-1px;margin:20px 0 12px}
+h2{font-size:20px;letter-spacing:-.4px}
+h3{font-size:16px}
+small,.muted,summary{color:#506478;font-size:13px}
+button,select{font:inherit;border:1px solid #c7d3de;border-radius:7px;background:white;color:#183852;padding:7px 10px;cursor:pointer}
+button{color:#075b62;font-weight:650}
+button:hover,button[aria-pressed=true]{background:#126762;color:white;border-color:#126762}
+:focus-visible{outline:3px solid #df8512;outline-offset:2px}
+.panel,section,dialog{background:white;border:1px solid #dbe3eb;border-radius:13px;box-shadow:0 2px 4px #172e4306;margin:14px 0;padding:18px 22px}
+#profiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+#profiles button{text-align:left;padding:14px 18px;font-size:15px}
+#profiles strong{display:block;font-size:25px;line-height:1.35}
+#profiles span{display:block;font-weight:450;font-size:13px}
+.note,.warn{font-size:14px;color:#76480b;background:#fff3d8;border-left:4px solid #e6a739;padding:10px 14px;border-radius:5px;margin:12px 0}
+.warn{color:#8e3029;background:#fff0ee;border-color:#cd5147}
+.filters{display:grid;grid-template-columns:repeat(4,1fr) 1.65fr auto;align-items:end;gap:12px}
+label{font-size:13px;font-weight:600;min-width:0}
+select{display:block;width:100%;margin-top:5px;font-weight:400;font-size:15px;height:39px}
+summary{cursor:pointer;font-weight:650}
+details[open] summary{margin-bottom:10px}
+details,p,small{overflow-wrap:anywhere}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{text-align:left;border-bottom:1px solid #e4e9ef;padding:10px 12px}
+th{background:#f0f4f8;color:#496073;font-size:12px}
+tbody tr:hover{background:#f6fafb}
+td.num{text-align:right;font-family:ui-monospace,monospace;font-size:13px}
+td button{font-size:13px;padding:4px 10px}
+.tag{color:#08736a}
+.track{height:10px;background:#edf1f5;border-radius:3px;min-width:84px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:3px;background:#0a9086}
+.alt i{background:#526abd}
+.plot{width:18%}
+section .line{margin-bottom:12px}
+section select{width:auto;max-width:100%}
+section .muted{margin:9px 0}
+nav{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:12px}
+dialog{width:min(980px,94vw);max-height:92vh;margin:auto;padding:26px;overflow:auto}
+dialog::backdrop{background:#0b2037aa}
+dialog h3{margin:16px 0 8px}
+dialog .line{margin-bottom:12px}
+#history{margin:18px 0}
+footer{padding:10px 0 38px}
+[hidden]{display:none}
+@media(max-width:800px){main,header>div{padding:0 14px}.filters{grid-template-columns:repeat(2,1fr)}section,.panel,dialog{padding:14px}h1{font-size:25px}#profiles{grid-template-columns:repeat(2,1fr)}#profiles button{padding:10px}header b{font-size:17px}}
+</style>
+<header><div><b>VoxelBench</b><span>Lokales Messarchiv</span></div></header>
+<main>
+<div class="line"><h1>Messübersicht</h1><p id="count" class="muted"></p></div>
+<div id="profiles"></div>
+<div id="pending" class="note"><b>P4</b> · Langmessung ausstehend – Kalibrierung instabil</div>
+<div id="issues"></div>
+<div class="filters panel">
+<label>Größe<select id="Edge"></select></label>
+<label>Muster<select id="Pattern"></select></label>
+<label>Typ<select id="Type"></select></label>
+<label>Operation<select id="Operation"></select></label>
+<label>Lauf · UTC<select id="Run"></select></label>
+<button id="reset">Zurücksetzen</button>
+</div>
+<details id="history" class="panel"><summary>Laufhistorie und Herkunft</summary><div id="origins"></div></details>
+<div class="line"><b id="matches" aria-live="polite"></b><small>Balken je Fall und Einheit · SD = Stichprobenstandardabweichung · n = Anzahl Werte</small></div>
+<div id="results"></div>
+<footer class="muted">Nur archivierte Messungen. Fehlende Werte sind mit „–“ markiert. Prozessspitzen umfassen den gesamten Prozess. Speichergrößen können sich überlappen.</footer>
+</main>
+<dialog id="detail" aria-labelledby="heading"><div class="line"><h2 id="heading"></h2><button id="close">Schließen</button></div><div id="body"></div></dialog>
+<script type="application/json" id="data">/*ARCHIVE*/</script>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const {Runs:runs,Issues:issues}=JSON.parse(byId("data").textContent);
+const unique=values=>[...new Set(values)];
+const format=n=>n==null?"–":n.toLocaleString("de-DE",{maximumSignificantDigits:9});
+const utc=r=>r.Utc.slice(0,19).replace("T"," ")+" UTC";
+const names={Dense:"Dichte Referenz",Payload:"Nutzdaten",ValueBuffer:"Wertpuffer",Base:"Basiswerte",
+  ChildReferences:"Kindverweise",RetainedEstimate:"Gehalten (Schätzung)",Create:"Aufbau",PeakRss:"Prozessspitze"};
+const metric=m=>(names[m.Name]||m.Name)+" · "+m.Unit;
+const key=r=>[r.Edge+"³",r.Pattern,r.Type,r.Operation].join(" · ");
+const mode=r=>r.Profile.slice(0,2);
+const groups=unique(runs.map(r=>r.Profile)).sort();
+let profile="";
+function add(parent,tag,text="",style=""){
+  const child=document.createElement(tag);
+  child.className=style;
+  child.textContent=text;
+  parent.append(child);
+  return child;
+}
+function button(parent,text,action){
+  const b=add(parent,"button",text);
+  b.onclick=action;
+  return b;
+}
+function table(parent,columns){
+  const t=add(add(parent,"div","","scroll"),"table");
+  const tr=t.createTHead().insertRow();
+  for(const name of columns) add(tr,"th",name);
+  return t.createTBody();
+}
+function plot(tr,value,max,index=0){
+  const td=add(tr,"td","","plot");
+  if(value==null){td.textContent="–";return}
+  const track=add(td,"div","",index%2?"track alt":"track");
+  add(track,"i").style.width=(max?100*value/max:0)+"%";
+  track.title=format(value);
+}
+function notes(parent,run,rows){
+  const warnings=unique(rows.flatMap(r=>r.Warnings));
+  if(rows.some(r=>r.Excluded)) add(parent,"p","Instabil oder zu kurz · von der Leistungswertung ausgeschlossen","warn");
+  if(warnings.length){
+    const summary=add(parent,"details","","note");
+    const flags=[];
+    if(warnings.some(w=>w.includes("MinIterationTime"))) flags.push("kurze Iterationen");
+    if(warnings.some(w=>w.includes("Failed to set up high priority"))) flags.push("Priorität nicht erhöht");
+    add(summary,"summary","Warnungen · "+(flags.join(", ")||warnings.length+" Hinweise"));
+    warnings.forEach(w=>add(summary,"p",w));
+  }
+}
+function origin(parent,run){
+  const box=add(parent,"details");
+  add(box,"summary",run.Profile+" · "+utc(run)+" · "+run.Id.slice(0,8)+" · "+run.Imports.length+(run.Imports.length===1?" Import":" Importe"));
+  for(const line of [run.Hardware,run.Runtime,"VoxelNexus "+run.Revision,run.Method,"Lauf "+run.Id,
+      "Rohdaten SHA-256 "+run.Hash,...run.Imports]) add(box,"p",line,"muted");
+}
+byId("pending").hidden=runs.some(r=>r.Profile==="P4 · Langmessung");
+byId("count").textContent="Läufe "+runs.length+" · Gültige Importe "+runs.reduce((sum,r)=>sum+r.Imports.length,0);
+for(const problem of issues) add(byId("issues"),"p","Ausgelassen · "+problem,"warn");
+const filters=["Edge","Pattern","Type","Operation","Run"];
+for(const field of filters){
+  const select=byId(field);
+  select.add(new Option("Alle",""));
+  if(field==="Run") runs.forEach(r=>select.add(new Option(mode(r)+" · "+utc(r)+" · "+r.Id.slice(0,8),r.Hash)));
+  else for(const value of unique(runs.flatMap(r=>r.Rows.map(x=>x[field]))).sort((a,b)=>String(a).localeCompare(String(b),"de",{numeric:true})))
+    select.add(new Option(value+(field==="Edge"?"³":""),value));
+  select.onchange=render;
+}
+for(const label of ["",...groups]){
+  const list=runs.filter(r=>!label||r.Profile===label);
+  const b=button(byId("profiles"),label||"Alle Profile",()=>{profile=label;render()});
+  b.dataset.profile=label;
+  const cases=list.reduce((sum,r)=>sum+unique(r.Rows.map(x=>[x.Edge,x.Pattern,x.Type,mode(r)==="P5"?"":x.Operation].join("/"))).length,0);
+  add(b,"strong",label?cases:list.length);
+  add(b,"span",label?(label.startsWith("P5")?"Speicherzustände":"Messfälle"):"Eindeutige Läufe");
+}
+byId("reset").onclick=()=>{profile="";filters.forEach(f=>byId(f).value="");render()};
+byId("close").onclick=()=>byId("detail").close();
+function difference(a,b){
+  for(const [field,label] of [["Profile","Profil"],["Hardware","Hardware"],["Runtime","Runtime"],
+      ["Method","Messverfahren"],["Revision","Revision"]]){
+    if(a[field]!==b[field]) return label+" weicht ab";
+    if(!a[field]?.trim()||a[field].includes("k.A.")) return label+" unvollständig";
+  }
+  return "";
+}
+function show(run,row,measure){
+  const parent=byId("body");
+  parent.replaceChildren();
+  byId("heading").textContent=key(row);
+  add(parent,"b",run.Profile+" · "+utc(run),"tag");
+  add(parent,"p",run.Hardware+" · "+run.Runtime,"muted");
+  add(parent,"p","VoxelNexus "+run.Revision+" · Seed "+row.Seed,"muted");
+  const pair=run.Rows.filter(x=>key(x)===key(row)&&x.Seed===row.Seed&&
+    (mode(run)!=="P0"||row.Detail===x.Detail));
+  notes(parent,run,pair);
+  for(const item of pair){
+    add(parent,"h3",item.Variant+" · "+item.Detail);
+    const t=table(parent,["Messgröße","Wert","Skala","SD","Streuung","n"]);
+    for(const m of item.Metrics){
+      const peers=pair.flatMap(p=>p.Metrics.filter(k=>metric(k)===metric(m)));
+      const tr=t.insertRow();
+      add(tr,"td",metric(m));
+      for(const field of ["Median","SD"]){
+        add(tr,"td",format(m[field]),"num");
+        plot(tr,m[field],Math.max(...peers.map(p=>p[field]??0)),pair.indexOf(item));
+      }
+      add(tr,"td",m.N);
+    }
+  }
+  add(parent,"h3","Verlauf · "+row.Variant+" · "+metric(measure));
+  const points=[],skipped=[];
+  for(const candidate of runs){
+    const observation=candidate.Rows.find(x=>key(x)===key(row)&&x.Variant===row.Variant);
+    const m=observation?.Metrics.find(x=>metric(x)===metric(measure));
+    if(!observation) continue;
+    const reason=difference(candidate,run) ||
+      (row.Excluded||observation.Excluded ? "ausgeschlossen" :
+       !m ? "andere Messgröße oder Einheit" : m.Median==null ? "Messwert fehlt" :
+       row.Seed==="k.A."||observation.Seed!==row.Seed ? "Seed unklar oder abweichend" :
+       mode(run)==="P0"&&observation.Detail!==row.Detail ? "andere Laufbedingungen" : "");
+    if(reason){
+      skipped.push(candidate.Profile+" · "+candidate.Id.slice(0,8)+" ("+reason+")"); continue;
+    }
+    points.push({run:candidate,value:m.Median});
+  }
+  if(points.length<2) add(parent,"p","Kein Trend · "+points.length+(points.length===1?" vergleichbarer Messpunkt":" vergleichbare Messpunkte"),"muted");
+  if(points.length){
+    const t=table(parent,["Messzeit","Lauf","Wert","Verlauf"]);
+    const max=Math.max(...points.map(p=>p.value));
+    for(const p of points){
+      const tr=t.insertRow();
+      add(tr,"td",utc(p.run));add(tr,"td",p.run.Id.slice(0,8));add(tr,"td",format(p.value),"num");plot(tr,p.value,max);
+    }
+  }
+  if(skipped.length) add(parent,"p","Außerhalb des Verlaufs · "+skipped.join(", "),"note");
+  origin(parent,run);
+  byId("detail").showModal();
+  byId("detail").scrollTop=0;
+}
+function section(run,rows){
+  const block=add(byId("results"),"section");
+  const head=add(block,"div","","line");
+  const title=add(head,"div");
+  add(title,"div",utc(run)+" · "+run.Id.slice(0,8),"tag");
+  add(title,"h2",run.Profile);
+  const selector=add(head,"select");
+  selector.setAttribute("aria-label","Messgröße "+run.Profile);
+  const choices=unique(rows.flatMap(r=>r.Metrics.map(metric)));
+  choices.forEach(name=>selector.add(new Option(name,name)));
+  const preferred=choices.find(name=>name.startsWith("Gehalten")&&name.endsWith("B/Chunk"));
+  if(preferred) selector.value=preferred;
+  add(block,"p",run.Hardware+" · "+run.Runtime+" · Revision "+run.Revision.slice(0,10),"muted");
+  const hints={P0:"Full/Flex · Diagnose ohne Leistungswertung",P1:"Nur ein Paar gemessen · elf Lücken",
+    P3:"Kurze Diagnose · keine Leistungsrangfolge",P5:"Fünf Reihen · gehaltene Bytes geschätzt · Aufbau und Zugriffe separat",
+    P4:run.Profile.endsWith("Pilot")?"Kalibrierung · keine Leistungswertung":"Drei Startmediane je Methode · Ausschlüsse beachten"};
+  add(block,"p",hints[mode(run)],"muted");
+  const grid=add(block,"div");
+  let page=0;
+  function draw(){
+    grid.replaceChildren();
+    const filtered=rows.filter(r=>r.Metrics.some(m=>metric(m)===selector.value));
+    const cases=unique(filtered.map(key)).sort((a,b)=>a.localeCompare(b,"de",{numeric:true}));
+    notes(grid,run,filtered);
+    const t=table(grid,["Fall","Variante","Wert","Skala","SD","Streuung","n","Ansicht"]);
+    for(const name of cases.slice(page*6,page*6+6)){
+      const members=filtered.filter(r=>key(r)===name);
+      const values=members.map(r=>r.Metrics.find(m=>metric(m)===selector.value));
+      members.forEach((row,i)=>{
+        const m=values[i],tr=t.insertRow();
+        add(tr,"td",name);
+        add(tr,"td",row.Variant+(row.Excluded?" · ausgeschlossen":""));
+        for(const field of ["Median","SD"]){
+          add(tr,"td",format(m[field]),"num");
+          const peers=values.filter((_,k)=>members[k].Seed===row.Seed&&
+            (mode(run)!=="P0"||members[k].Detail===row.Detail));
+          plot(tr,m[field],Math.max(...peers.map(x=>x[field]??0)),i);
+        }
+        add(tr,"td",m.N);
+        button(add(tr,"td"),"Details",()=>show(run,row,m));
+      });
+    }
+    const nav=add(grid,"nav");
+    add(nav,"small",cases.length+(cases.length===1?" Fall · ":" Fälle · ")+selector.value);
+    if(cases.length>6){
+      button(nav,"Zurück",()=>{page--;draw()}).disabled=page===0;
+      add(nav,"span",(page+1)+" / "+Math.ceil(cases.length/6));
+      button(nav,"Weiter",()=>{page++;draw()}).disabled=(page+1)*6>=cases.length;
+    }
+  }
+  selector.onchange=()=>{page=0;draw()};
+  draw();
+}
+function render(){
+  document.querySelectorAll("#profiles button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.profile===profile));
+  byId("results").replaceChildren();
+  byId("origins").replaceChildren();
+  let hits=0;
+  for(const run of runs){
+    if(profile&&run.Profile!==profile)continue;
+    const rows=run.Rows.filter(row=>filters.every(field=>{
+      const selected=byId(field).value;
+      return !selected||selected===String(field==="Run"?run.Hash:row[field]);
+    }));
+    if(!rows.length)continue;
+    hits++;
+    origin(byId("origins"),run);
+    section(run,rows);
+  }
+  byId("matches").textContent=hits?hits+(hits===1?" passender Lauf":" passende Läufe"):runs.length?"Keine Treffer · Filter zurücksetzen":"Keine gültigen Messungen im Archiv";
+  byId("history").hidden=!hits;
+}
+render();
+</script>
+</html>

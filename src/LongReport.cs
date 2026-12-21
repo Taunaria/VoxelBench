@@ -69,7 +69,7 @@ internal static partial class ChunkReport
         return logged.SequenceEqual(expected);
     }
 
-    private static void AppendLaunches(StringBuilder text, Result result, string log)
+    private static bool AppendLaunches(StringBuilder text, Result result, string log)
     {
         var lines = File.ReadAllLines(log);
         var processes = new HashSet<string>();
@@ -103,5 +103,6 @@ internal static partial class ChunkReport
         text.AppendLine(valid ? "Paar stabil" : "Paar ausgeschlossen. Keine Leistungswertung.");
         if (!valid && result.Check.Profile == "pilot")
             throw new InvalidDataException($"Pilot zu kurz oder instabil. Keine Matrix.\n{text}");
+        return valid;
     }
 }

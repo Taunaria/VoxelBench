@@ -35,10 +35,13 @@ internal record Pair(Measurement Optimized, Measurement Naive)
     }
 }
 
-internal record Run(Header Header, DateTimeOffset End, List<Pair> Pairs)
+internal record Run(Header Header, DateTimeOffset End, List<Pair> Pairs, List<Measurement> Accesses)
 {
     // ConversionData.Value at the inspected #414 source snapshot. The JSONL has no seed field.
     private const string KnownSource = "7616c26a14af34d4f8ebb73dc1f6411a5685325f702fea5eca3bfa5067294bc7";
+
+    internal string Seed(Measurement row) => row.Seed?.GetRawText() ?? (Header.SourceSha256 != KnownSource ? "k.A." :
+                row.Pattern is "Random" or "Organic" or "Destroyed" ? "0x4142026 (Quelle)" : "nicht verwendet");
 
     public string Report()
     {
@@ -52,8 +55,7 @@ internal record Run(Header Header, DateTimeOffset End, List<Pair> Pairs)
         foreach (var pair in Pairs)
         {
             var row = pair.Optimized;
-            string seed = row.Seed?.GetRawText() ?? (h.SourceSha256 != KnownSource ? "k.A." :
-                row.Pattern is "Random" or "Organic" or "Destroyed" ? "0x4142026 (Quelle)" : "nicht verwendet");
+            string seed = Seed(row);
             text.AppendLine(pair.Summary(seed));
         }
         return text.ToString();

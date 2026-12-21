@@ -236,9 +236,67 @@ public class ChunkTests : IDisposable
         Assert.Throws<InvalidDataException>(() => Archive.Matrix(input, temp.FullName));
     }
 
+    [Fact]
+    public void HtmlReloadsLongArchiveWithoutMixingDiagnosticsOrRepeatedImports()
+    {
+        var root = temp.FullName;
+        var target = Path.Combine(root, "index.html");
+        var shortInput = MatrixFixture();
+        Archive.Matrix(shortInput, Path.Combine(root, "matrices"));
+        HtmlReport.Write(root, target);
+        var before = File.ReadAllText(target);
+        Assert.DoesNotContain("LongReads(", before);
+        Assert.Single(HtmlReport.Scan(root).Runs);
+
+        // Independent, synthetic fixture. No benchmark process or real archive involved.
+        var longInput = MatrixFixture(extended: true);
+        var longRoot = Path.Combine(root, "long-matrices");
+        string report = Archive.Matrix(longInput, longRoot, "long");
+        Archive.Matrix(longInput, longRoot, "long");
+        HtmlReport.Write(root, target);
+        Assert.Contains("LongReads(", File.ReadAllText(target));
+        var catalog = HtmlReport.Scan(root);
+        Assert.Empty(catalog.Issues);
+        Assert.Equal(2, catalog.Runs.Count);
+        var diagnostic = Assert.Single(catalog.Runs, r => r.Profile.StartsWith("P3"));
+        Assert.All(diagnostic.Rows, r => Assert.Equal(3, r.Metrics[0].N));
+        var measurement = Assert.Single(catalog.Runs, r => r.Profile == "P4 · Langmessung");
+        Assert.Equal(2, measurement.Imports.Count);
+        Assert.Equal(24, measurement.Rows.Count);
+        Assert.Equal(2, measurement.Rows.Count(r => r.Excluded));
+        Assert.Contains(measurement.Rows, r => r.Metrics[0].Unit == "ns/1024 Abfragen");
+
+        File.Delete(Path.Combine(Path.GetDirectoryName(report)!, "raw", "0.json.log"));
+        var damaged = HtmlReport.Scan(root);
+        Assert.Single(damaged.Issues);
+        Assert.Equal(2, damaged.Runs.Count);
+    }
+
+    [Fact]
+    public void HtmlKeepsCompleteRunsWhenOtherFoldersAreDamaged()
+    {
+        var root = temp.FullName;
+        var path = Path.Combine(root, "report.html");
+        HtmlReport.Write(root, path);
+        Assert.Contains("\"Runs\":[]", File.ReadAllText(path));
+        Assert.Throws<ArgumentException>(() => HtmlReport.Write(root, Raw));
+
+        var folder = Path.Combine(root, "chunks");
+        Fixture();
+        var report = Archive.Chunks(Raw, folder);
+        Archive.Chunks(Raw, folder);
+        Directory.CreateDirectory(Path.Combine(folder, "pending.partial"));
+        File.AppendAllText(Path.Combine(Path.GetDirectoryName(report)!, "raw.json"), " ");
+        var archive = HtmlReport.Scan(root);
+        Assert.Equal(2, archive.Issues.Count);
+        var run = Assert.Single(archive.Runs);
+        Assert.Equal(2, run.Rows.Count);
+        Assert.Null(run.Rows[0].Metrics[1].Median);
+    }
+
     private string MatrixFixture(bool extended = false)
     {
-        var input = temp.CreateSubdirectory("input").FullName;
+        var input = temp.CreateSubdirectory(extended ? "long" : "input").FullName;
         var id = Guid.NewGuid();
         int index = 0;
         foreach (var (edge, pattern, hits, set, clear) in new[]

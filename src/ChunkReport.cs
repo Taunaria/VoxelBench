@@ -44,7 +44,10 @@ internal static partial class ChunkReport
 
     public static string Read(string raw, string hash) => Render(Validate(raw, hash));
 
-    public static string Matrix(string directory, string? profile = null)
+    public static string Matrix(string directory, string? profile = null) =>
+        ReadMatrix(directory, profile, null);
+
+    private static string ReadMatrix(string directory, string? profile, Action<Result, bool, string[]>? collect)
     {
         var files = Directory.GetFiles(directory);
         var pairs = new Dictionary<string, (Result Result, string File)>();
@@ -103,8 +106,10 @@ internal static partial class ChunkReport
             text.AppendLine();
             text.AppendLine($"Rohdaten: raw/{Path.GetFileName(raw)} (+ .check.json und .log)");
             text.Append(Render(result, single: false));
-            if (profile != null) AppendLaunches(text, result, raw + ".log");
-            text.AppendLine("Warnungen: " + string.Join(" | ", Warnings(raw + ".log").Distinct().DefaultIfEmpty("keine erkannt")));
+            bool stable = profile != null && AppendLaunches(text, result, raw + ".log");
+            var warnings = Warnings(raw + ".log").Distinct().ToArray();
+            collect?.Invoke(result, stable, warnings);
+            text.AppendLine("Warnungen: " + string.Join(" | ", warnings.DefaultIfEmpty("keine erkannt")));
         }
         return text.ToString();
     }

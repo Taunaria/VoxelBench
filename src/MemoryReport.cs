@@ -15,7 +15,11 @@ internal static class MemoryReport
     internal record Row(Guid RunId, int Edge, string Pattern, string Variant, int N, int Series, int ProcessId,
         DateTimeOffset StartedUtc, DateTimeOffset EndedUtc, string Runtime, bool ServerGC, int PointerBytes,
         Storage Storage, Dictionary<string, long> AccessBytes, Control Control, long? PeakRssBytes);
-    private record Metric(string Name, string Unit, int N, double? Median, double? SD);
+    internal record Metric(string Name, string Unit, int N, double? Median, double? SD);
+    internal record MemoryCase(int Edge, string Pattern, string Variant, string Type, string? Seed,
+        int Cells, int Occupied, int Nodes, int ChildSlots, int N, string Creation, List<Metric> Metrics, List<string> Warnings);
+    internal record Summary(Context Context, DateTimeOffset EndedUtc, string Runtime, bool ServerGC,
+        int PointerBytes, string Raw, string Sha256, List<MemoryCase> Cases);
     private static readonly JsonSerializerOptions Options = new()
     {
         AllowDuplicateProperties = false, RespectNullableAnnotations = true,
@@ -69,6 +73,14 @@ internal static class MemoryReport
 
     internal static string Read(string raw, string hash, string output)
     {
+        var (text, summary) = Analyze(raw, hash);
+        using var file = File.Open(output, FileMode.CreateNew);
+        JsonSerializer.Serialize(file, summary);
+        return text;
+    }
+
+    internal static (string Text, Summary Summary) Analyze(string raw, string hash)
+    {
         var lines = File.ReadLines(raw, new UTF8Encoding(false, true)).Take(363).ToArray();
         if (lines.Length != 362) throw new InvalidDataException("Erwartet werden fünf Reihen mit je 72 Messungen.");
         var h = Parse<Context>(lines[0]);
@@ -111,7 +123,7 @@ internal static class MemoryReport
         text.AppendLine("Dicht = logische Vergleichsgröße. Payload = Basiswerte + Wertpuffer. Spalten nicht addieren.");
         text.AppendLine("Gehalten geschätzt nach GC. Aufbau inkl. Befüllung bzw. ToFlex aus vorhandenem Full. RSS = Prozessspitze.");
         text.AppendLine("Je Aufruf: IsSet 1024 Abfragen, Count je Chunk, uint32 je 4096 Zugriffe. k.A. = keine Wertung.");
-        var summaries = new List<object>();
+        var summaries = new List<MemoryCase>();
         foreach (var group in rows.GroupBy(r => (r.Edge, r.Pattern, r.Variant)))
         {
             var samples = group.OrderBy(r => r.Series).ToArray();
@@ -161,18 +173,15 @@ internal static class MemoryReport
             Add("PeakRss", "B/Prozess", r => r.PeakRssBytes);
             string type = boolean ? "bool" : "uint32";
             string? seed = boolean ? "offset=0" : row.Pattern is "Random" or "Organic" or "Destroyed" ? "0x4142026" : null;
-            summaries.Add(new { row.Edge, row.Pattern, row.Variant, Type = type, Seed = seed, Cells = cells, s.Occupied,
-                s.Nodes, s.ChildSlots, row.N, Creation = row.Variant == "Flex" ? "ToFlex" : "ConstructAndFill",
-                Metrics = metrics, Warnings = warnings });
+            summaries.Add(new(row.Edge, row.Pattern, row.Variant, type, seed, cells, s.Occupied,
+                s.Nodes, s.ChildSlots, row.N, row.Variant == "Flex" ? "ToFlex" : "ConstructAndFill", metrics, warnings));
             text.AppendLine($"\n{row.Edge}³ {row.Pattern} {type} {row.Variant} | {s.Occupied}/{cells} belegt | N={row.N} | Seed {seed ?? "–"}");
             foreach (var unit in metrics.GroupBy(m => m.Unit))
                 text.AppendLine($"  {unit.Key} | " + string.Join(" | ", unit.Select(m =>
                     m.Median is null ? $"{m.Name} k.A." : $"{m.Name} {m.Median:0.########} ± {m.SD:0.########}")));
             foreach (var warning in warnings) text.AppendLine($"  Warnung: {warning}");
         }
-        using var file = File.Open(output, FileMode.CreateNew);
-        JsonSerializer.Serialize(file, new { Context = h, end.EndedUtc, rows[0].Runtime, rows[0].ServerGC,
-            rows[0].PointerBytes, Raw = "memory.jsonl", Sha256 = hash, Cases = summaries });
-        return text.ToString();
+        return (text.ToString(), new Summary(h, end.EndedUtc, rows[0].Runtime, rows[0].ServerGC,
+            rows[0].PointerBytes, "memory.jsonl", hash, summaries));
     }
 }

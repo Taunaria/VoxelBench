@@ -34,6 +34,39 @@ Der Runner liefert keinen Seed. Beim geprüften Quellhash wird der feste Hash-Se
 `0x4142026` für Random, Organic und Destroyed aus `ConversionData.Value` zugeordnet.
 Homogeneous verwendet keinen Seed.
 
+## Offline-Bericht
+
+Nach dem Release-Build und den gewünschten Importen im Repository-Stamm ausführen.
+
+```bash
+dotnet run -c Release --no-build --project src -- report artifacts artifacts/VoxelBench.html
+```
+
+Die HTML-Datei lokal mit aktiviertem JavaScript öffnen. Alle Daten, Diagramme und
+Filter sind eingebettet. Die Datei enthält auch Rechnerdaten und Warnungen.
+Vor dem Weitergeben die Herkunftsangaben prüfen. Der Aufruf ersetzt die Zieldatei
+und liest die Archive unter `runs`, `chunks`, `matrices`, `long-pilots`,
+`long-matrices` und `memory` erneut. Er startet keine Messung.
+Die CLI meldet unvollständige oder beschädigte Importe im Bericht.
+Für P5 muss die Zusammenfassung bytegenau zu den Rohdaten passen.
+Gleiche Rohdaten zählen anhand von SHA-256 einmal. Für Matrizen zählt der Hash
+der verketteten, sortierten Exporthashes. Widersprüchliche Laufbelege oder
+verschiedene Rohdaten zur selben Lauf-ID schließen die betroffenen Läufe aus.
+
+Profil und Fall auswählen, dann die Messgröße je Lauf einstellen. Wert und
+Stichprobenstandardabweichung (SD) haben getrennte Balkenskalen je Fall und Einheit.
+Der Wert ist der Median oder bei n = 1 der einzelne Messwert. Ein Strich zeigt
+eine Datenlücke oder eine nicht bestimmbare Streuung. Bei Langmessungen zählen
+die drei Startmediane. Bis zum Import einer vollständigen Langmatrix bleibt P4
+als ausstehend markiert. Ein Pilot allein reicht dafür nicht.
+
+**Details** zeigt den zeitlichen Verlauf der gewählten Variante über alle Läufe.
+Nur übereinstimmende Profile, Fälle, Seeds, Messgrößen, Einheiten, Revisionen,
+Verfahren und Umgebungen kommen dafür infrage. Die Historie zeigt Messzeiten
+in UTC und die zugehörigen Importe. Kurzdiagnosen erlauben keine Rangfolge.
+Die optionale Browserprüfung `node tests/verify-report.cjs` benötigt Playwright
+mit Chromium und verwendet ausschließlich synthetische Daten.
+
 ## Original-Smoke reproduzieren
 
 Bash auf macOS oder Linux mit Python 3, Git, /usr/bin/time und Lesezugriff auf

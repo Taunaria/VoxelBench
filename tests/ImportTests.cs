@@ -39,6 +39,35 @@ public class ImportTests
     }
 
     [Fact]
+    public void HtmlOrdersByMeasurementUtcEscapesTextAndPreservesAccessUnits()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(temp.FullName, "raw.jsonl");
+            string folder = Path.Combine(temp.FullName, "runs");
+            var input = Fixture();
+            input[0] = input[0].Replace("{", "{\"cpu\":\"</script><img src=x>\",");
+            File.WriteAllLines(path, input);
+            Archive.Import(path, folder);
+            Archive.Import(path, folder);
+            input[0] = input[0].Replace("10:00:00Z", "11:00:00+02:00");
+            File.WriteAllLines(path, input);
+            Archive.Import(path, folder);
+            var catalog = HtmlReport.Scan(temp.FullName);
+            Assert.Equal(2, catalog.Runs.Count);
+            Assert.Equal(9, catalog.Runs[0].Utc.Hour);
+            Assert.Equal(2, catalog.Runs[1].Imports.Count);
+            Assert.Contains(catalog.Runs[0].Rows, r => r.Metrics[0].Unit == "ns/Zugriff");
+            var html = File.ReadAllText(HtmlReport.Write(temp.FullName, Path.Combine(temp.FullName, "report.html")));
+            Assert.DoesNotContain("</script><img", html);
+            Assert.Contains(@"\u003C/script", html);
+            Assert.Contains("default-src 'none'", html);
+        }
+        finally { temp.Delete(true); }
+    }
+
+    [Fact]
     public void MedianAndRatioUseOnlyMatchingChunkSamples()
     {
         Assert.Equal(2.5, Pair.Median([4, 1, 2, 3]));

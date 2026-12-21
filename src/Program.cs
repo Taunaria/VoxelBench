@@ -6,22 +6,29 @@ using System.Text.Json;
 using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+bool html = args is ["report", _, _];
 bool chunks = args is ["chunks", _];
 bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !matrix && !conversions && !memory)
+if (!chunks && !matrix && !conversions && !memory && !html)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
     Console.Error.WriteLine("        VoxelBench memory <memory.jsonl>");
     Console.Error.WriteLine("        VoxelBench matrix|long-pilot|long-matrix <Messverzeichnis>");
+    Console.Error.WriteLine("        VoxelBench report <Archivwurzel> <Ausgabe.html>");
     return 2;
 }
 
 try
 {
+    if (html)
+    {
+        Console.WriteLine(HtmlReport.Write(args[1], args[2]));
+        return 0;
+    }
     var report = matrix ? args[0] switch
         {
             "long-pilot" => Archive.Matrix(args[1], "artifacts/long-pilots", "pilot"),
@@ -38,7 +45,7 @@ try
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                           or JsonException or ArgumentException)
 {
-    Console.Error.WriteLine($"Import fehlgeschlagen: {ex.Message}");
+    Console.Error.WriteLine($"{(html ? "Bericht" : "Import")} fehlgeschlagen: {ex.Message}");
     return 1;
 }
 

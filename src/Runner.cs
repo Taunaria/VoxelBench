@@ -85,6 +85,7 @@ internal static class Runner
         string[] patterns = header.Smoke ? ["Homogeneous", "Random"] :
             ["Air", "Homogeneous", "ThinWalls", "Opening", "Destroyed", "Organic", "Checkerboard", "Random"];
         var pairs = new List<Pair>();
+        var accesses = new List<Measurement>();
         foreach (int edge in edges)
         foreach (string pattern in patterns)
         {
@@ -101,9 +102,9 @@ internal static class Runner
                     throw new InvalidDataException($"Abweichende Paarmetadaten {edge}/{pattern}/{mode}.");
                 pairs.Add(new Pair(optimized, naive));
             }
-            foreach (var mode in AccessModes) Take(mode);
+            foreach (var mode in AccessModes) accesses.Add(Take(mode));
         }
         if (rows.Count != 0) throw new InvalidDataException("Unerwartete zusätzliche Fälle.");
-        return new Run(header, end.Value, pairs);
+        return new Run(header, end.Value, pairs, accesses);
     }
 }
