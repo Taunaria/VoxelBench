@@ -1,0 +1,4 @@
+{
+  "name": "VoxelBench.Editor",
+  "includePlatforms": ["Editor"]
+}

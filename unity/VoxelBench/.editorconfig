@@ -1,0 +1,6 @@
+# Unity uses a trailing space for empty list items, including layers.
+[ProjectSettings/*.asset]
+trim_trailing_whitespace = false
+
+[Assets/**/*.meta]
+trim_trailing_whitespace = false

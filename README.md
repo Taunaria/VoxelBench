@@ -128,7 +128,8 @@ belegte bzw. freie Zellen des gesamten Chunks.
 
 `Revision` bezeichnet VoxelNexus `a65c24eccb1128dd277074d41ad013b059f2ae96`.
 `BenchBase` ist der P6-Ausgangsstand. Referenzumgebung ist .NET 10 auf
-Apple M5. Unity-Patch und Pakete bleiben bis P9 explizit offen.
+Apple M5. Im unveränderten B01-Manifest bleiben die Unity-Felder leer.
+Der [Unity-Selbsttest](#unity-selbsttest) erfasst diese je Lauf.
 Die CLI liefert den beim Build eingebetteten VoxelBench-Commit in `BenchHead`
 (ohne Git-Information null), die SHA-256 der ausgeführten DLL in
 `RunnerSha256` sowie Runtime, Architektur und Betriebssystem separat zum
@@ -140,6 +141,59 @@ Hardware und Laufkontext sichern. Ein neuer Build allein ändert B01 nicht.
 erhalten eigene Verzeichnisse unter `reference/B02` und `datasets/B02` und
 einen eigenen Generatorstand. B01, seine Prüfung und alle früheren Rohdaten
 bleiben erhalten. Bei Vergleichen Datenversion und Manifesthash mitführen.
+
+## Unity-Selbsttest
+
+Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht
+auf dem Mac Unity **6000.3.21f1** (c02631ffc030) mit gültiger Lizenz, Python 3
+und Git. Burst 1.8.30, Collections 2.6.8, Mathematics 1.3.3 und Test Framework
+1.6.0 sind im Manifest und in der Paketsperre festgelegt. Am geprüften Editor
+sind macOS Mono und IL2CPP (arm64, x64, Universal), Windows Mono, iOS und tvOS
+vorhanden. Der Selbsttest braucht keinen Player und kein Spieleprojekt.
+
+Im Repository-Stamm vor jedem Lauf die Last prüfen. Spiele haben Vorrang.
+Bei konkurrierenden Builds oder unklarer Last warten. Den Editor für dieses
+Projekt vorher schließen. Bei anderem Installationsort `UNITY_EDITOR` auf
+die ausführbare Datei derselben Patchversion setzen.
+
+```bash
+export UNITY_EDITOR=/Volumes/Development/apps/UnityHub/Editors/6000.3.21f1/Unity.app/Contents/MacOS/Unity
+python3 tools/run-unity.py
+```
+
+Der Standard **Smoke** prüft einmal die 14 B01-Dateien gegen das festgelegte
+Manifest, 9.216 Zellen, 4.096 Koordinaten und Einzelantworten sowie zwölf
+Rückgaben. Bei 16³ Sparse sind 54 Treffer, 215 belegte und 3.881 freie Zellen
+zu erwarten. Die letzte Zeile nennt `artifacts/unity/<RunId>/result.json`.
+Bei Erfolg sind Exitcode und `ExitCode` 0. Für jeden Fall in `Data.Cases` stimmen
+`Actual` und `Expected` überein. `BenchHead` bezeichnet den Commit der Arbeitskopie,
+lokale Änderungen sind darin nicht enthalten. Das lokale Editorprotokoll
+kann Lizenzinformationen enthalten und bleibt außerhalb von Git.
+
+`--profile Development` bleibt auf denselben einzelnen Durchgang begrenzt.
+`--profile Benchmark --exclusive` setzt ein ausdrücklich bestätigtes freies
+Zeitfenster voraus. Auch dort gibt es in P9 ausschließlich die Vorprüfung
+ohne Zeitmessung oder Leistungswertung. Stress ist gesperrt. Der Starter
+sperrt gleichzeitige Aufrufe in dieser Kopie und prüft vor dem Start auf
+Buildprozesse und Ein-Minuten-Last. Ab 80 % der logischen CPU-Anzahl
+(bei Benchmark 25 %) verschiebt er den Lauf. Diese konservative Schwelle
+ist kein CPU-Prozentwert und ersetzt die eigene Lastprüfung nicht.
+
+Für die isolierte Wiederholung eine frische Arbeitskopie ohne Library nutzen.
+EditMode und Fehlerprobe nacheinander bei freiem Mac ausführen. Die Fehlerprobe
+ändert nur eine temporäre Kopie. Sie muss mit Exitcode 1, SHA-256-Fehler
+und einer neuen Ergebnisdatei enden. Falsche Aufrufparameter liefern Code 2.
+
+```bash
+tmp=$(mktemp -d)
+"$UNITY_EDITOR" -batchmode -nographics -projectPath "$PWD/unity/VoxelBench" \
+  -runTests -testPlatform EditMode -testResults "$tmp/edit.xml" -logFile "$tmp/edit.log"
+mkdir "$tmp/reference" "$tmp/datasets"
+cp -R reference/B01 "$tmp/reference/"
+cp -R datasets/B01 "$tmp/datasets/"
+printf '%064d  manifest.json\n' 0 > "$tmp/reference/B01/manifest.json.sha256"
+python3 tools/run-unity.py --data-root "$tmp"
+```
 
 ## Offline-Bericht
 
