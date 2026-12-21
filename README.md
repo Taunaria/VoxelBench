@@ -174,6 +174,73 @@ in UTC und die zugehörigen Importe. Kurzdiagnosen erlauben keine Rangfolge.
 Die optionale Browserprüfung `node tests/verify-report.cjs` benötigt Playwright
 mit Chromium und verwendet ausschließlich synthetische Daten.
 
+## C#-Kurzdiagnose für B01
+
+Im Projektstamm auf dem Mac mit .NET SDK 10, Python 3, Bash, Git, tar und
+einem lokalen VoxelNexus-Klon ausführen. Erforderlich sind der B01-Commit
+von VoxelNexus und Zugriff auf die Paketquellen oder ein vollständiger Cache.
+Vor Build und Lauf Last und Spiele-Builds prüfen. Bei Konkurrenz oder unklarer
+Last verschieben. Die Befehle nacheinander ausführen.
+
+```bash
+dotnet build VoxelBench.slnx -c Release -m:1
+dotnet test VoxelBench.slnx -c Release --no-build -m:1
+bash tools/run-managed.sh /pfad/zu/VoxelNexus
+```
+
+Der Helfer prüft die kopierten B01-Dateien per CLI und baut das Experiment
+mit einem isolierten Archiv des festgelegten VoxelNexus-Commits. Vor der
+ersten Messung müssen 9.216 Zellen, 4.096 Koordinaten und Einzelantworten
+sowie alle 48 Rückgaben stimmen. Bei 16³ Sparse sind das 54 Treffer für
+1.024 Abfragen und 215 belegte bzw. 3.881 freie Zellen im ganzen Chunk.
+Die Ausgabe endet mit `B01 managed smoke OK: 12 cases x 4 variants` und dem
+Pfad zu `artifacts/managed/run.*/smoke.json`. Zum erneuten Prüfen diese Datei
+als erstes Argument an `python3 tests/verify-managed.py /pfad/zu/smoke.json .`
+übergeben. Die erste Ausgabezeile des Helfers nennt den temporären Buildordner.
+
+### Daten für den Player-Vergleich
+
+`managed-smoke-v1` ist eine .NET-Diagnose ohne Leistungswertung. Die
+Fallmerkmale Edge, Pattern, Type, Seed, Operation und Unit entsprechen B01.
+ManifestSha256 bindet die Eingaben, Revision den VoxelNexus-Stand, BenchHead
+den VoxelBench-Commit und RunnerSha256 die tatsächlich ausgeführte Labor-DLL.
+Lokale Änderungen können vom Commit abweichen. RunId trennt Wiederholungen.
+Für P10/P11 B01-Fälle anhand ihrer Merkmale und der Manifestprüfsumme
+zuordnen. Player und .NET separat ausweisen. Die Kerne in
+`experiments/managed/Kernels.cs` verwenden nur Arrays und für das Zählen
+`BitOperations.PopCount`. Die Verfügbarkeit dieser API im Player ist offen.
+
+| Variante | IsSet | Zählen |
+| --- | --- | --- |
+| Full | Original-Indexer | Original-Enumeration von FullChunk |
+| Binary | Original-IsSet | Original-Zählung gepackter 64-Bit-Wörter |
+| Linear | direkter Index in bool[] | Schleife über je ein Byte pro Zelle |
+| Words | Wortindex und Bitmaske | PopCount je ulong, letztes Teilwort maskiert |
+
+Alle Varianten berechnen freie Zellen als Volumen minus belegte Zellen.
+Binary zählt bereits wortweise. Full und Linear unterscheiden sich auch
+durch die Enumeration. Der Vergleich Linear/Words ändert Speicherlayout
+und Zählalgorithmus zugleich. Bei IsSet ändern die Kopien zusätzlich den
+Zugriff auf die Koordinaten. Keine Einzelursache aus Laufzeiten ableiten.
+
+`Preparation` enthält je Zustand getrennte Messungen. Setup umfasst beide
+Originalsuiten einschließlich Hilfschunks, Koordinaten und Sollwerten.
+FullToLinear kopiert über den öffentlichen Indexer. BinaryToWords packt
+die öffentlichen Einzelantworten neu. CoordinatesToQueries kopiert die
+1.024 Koordinaten für beide neuen IsSet-Varianten. Die internen Rohpuffer
+bleiben unzugänglich. Datei-I/O und B01-Prüfung liegen außerhalb der Messung.
+
+`Cases[].Core` misst wiederholtes Lesen einschließlich Methodenaufruf und
+Ablage der Rückgabe. Je Phase drei Aufwärmaufrufe und fünf Stichproben
+mit je einem Aufruf für Vorbereitung bzw. 16 für den Kern. Nur im
+Messprozess ist die gestufte JIT-Kompilierung wie im Speicherprofil aus.
+Nanoseconds und AllocatedBytes enthalten bereits auf **einen Aufruf**
+normierte Values, Median und Stichprobenstandardabweichung SampleSd.
+Ein Kernaufruf entspricht 1.024 Abfragen bzw. einer Zählung des ganzen
+Chunks. Allokationen gelten für den aktuellen Thread. 0 B im Kern schließt
+Kopierkosten nicht aus. Ein Prozess, kurze Stichproben, kein Abzug des
+Messaufwands und keine belastbare Rangfolge.
+
 ## Original-Smoke reproduzieren
 
 Bash auf macOS oder Linux mit Python 3, Git, /usr/bin/time und Lesezugriff auf
