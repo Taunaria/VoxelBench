@@ -15,6 +15,7 @@ dotnet "$root/artifacts/bin/VoxelBench/release/VoxelBench.dll" b01 verify "$work
 git -C "$1" archive "$revision" Directory.Build.props Directory.Packages.props NuGet.Config \
     VoxelNexus.slnx benchmarks src | tar -xf - -C "$work/nexus"
 cp "$root/experiments/managed/"{*.cs,ManagedSmoke.csproj} "$work/managed/"
+cp "$root/unity/VoxelBench/Assets/Runtime/Kernels.cs" "$work/managed/"
 cd "$work/managed"
 dotnet build ManagedSmoke.csproj -c Release -m:1
 head=$(git -C "$root" rev-parse HEAD)

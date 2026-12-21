@@ -1,0 +1,4 @@
+{
+  "name": "VoxelBench.Runtime",
+  "references": ["Unity.Mathematics", "Unity.Burst"]
+}

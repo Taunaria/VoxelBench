@@ -38,15 +38,24 @@ namespace VoxelBench.Managed
             return count;
         }
 
+        private static int PopCount(ulong word)
+        {
+#if UNITY_5_3_OR_NEWER
+            return Unity.Mathematics.math.countbits(word);
+#else
+            return System.Numerics.BitOperations.PopCount(word);
+#endif
+        }
+
         public static int CountSet(ulong[] words, int volume)
         {
             int count = 0;
             int whole = volume >> 6;
             for (int i = 0; i < whole; i++)
-                count += System.Numerics.BitOperations.PopCount(words[i]);
+                count += PopCount(words[i]);
             int tail = volume & 63;
             if (tail != 0)
-                count += System.Numerics.BitOperations.PopCount(words[whole] & ((1UL << tail) - 1));
+                count += PopCount(words[whole] & ((1UL << tail) - 1));
             return count;
         }
 

@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 
-namespace VoxelBench.Editor
+namespace VoxelBench
 {
     public static class B01
     {
@@ -32,7 +32,7 @@ namespace VoxelBench.Editor
         public class Result
         {
             public int Edge, Expected, Actual;
-            public string Pattern, Operation, Unit;
+            public string Pattern, Operation, Unit, Type, Seed;
         }
 
         [Serializable]
@@ -49,7 +49,9 @@ namespace VoxelBench.Editor
             return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
         }
 
-        public static Summary Verify(string root)
+        public static Summary Verify(string root) => Verify(root, out _);
+
+        public static Summary Verify(string root, out Dictionary<string, byte[]> files)
         {
             string path = Path.Combine(root, "reference/B01/manifest.json");
             byte[] raw = File.ReadAllBytes(path);
@@ -58,7 +60,7 @@ namespace VoxelBench.Editor
                 throw new InvalidDataException("B01 manifest SHA-256 mismatch");
 
             var manifest = JsonUtility.FromJson<Manifest>(Encoding.UTF8.GetString(raw));
-            var files = new Dictionary<string, byte[]>();
+            files = new Dictionary<string, byte[]>();
             foreach (var input in manifest.Files)
             {
                 byte[] bytes = File.ReadAllBytes(Path.Combine(root, input.Path));

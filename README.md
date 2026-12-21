@@ -195,6 +195,75 @@ printf '%064d  manifest.json\n' 0 > "$tmp/reference/B01/manifest.json.sha256"
 python3 tools/run-unity.py --data-root "$tmp"
 ```
 
+## Unity-Player mit Mono und IL2CPP
+
+Mit den Voraussetzungen des Unity-Selbsttests, Apple Silicon, macOS-Player-Modulen,
+Xcode für IL2CPP und dem .NET SDK 10. Die folgenden Befehle im Projektstamm
+einzeln auf einem freien Mac ausführen. Spiele haben Vorrang. Vor jedem
+Build und Lauf die Last prüfen. Bei unklarer Last oder anderen Builds warten.
+Die beiden Starter verwenden dieselbe Sperre und prüfen auch auf lokale Player
+unter `/Volumes/Unity/source`. Nach einem Build wartet der Starter bei Last bis
+zu fünf Minuten auf einen freien Startzeitpunkt. Bei Abbruch bleibt der
+angezeigte Arbeitsordner erhalten. Ein neuer Aufruf nutzt einen neuen Ordner.
+Ist nach dem Build nur die Wartezeit abgelaufen, kann derselbe lokale Build
+mit `python3 -B tools/run-player.py IL2CPP --resume <RunId>` starten
+(für Mono das Backend ersetzen). Die RunId ist der Name des Laufordners.
+Nur eigene vertrauenswürdige Builds mit `build.json` verwenden. Der Starter
+prüft die Quell- und Binärprüfsummen und weist bereits gestartete Läufe ab.
+
+```bash
+dotnet build VoxelBench.slnx -c Release -m:1
+dotnet test VoxelBench.slnx -c Release --no-build -m:1
+cli=artifacts/bin/VoxelBench/release/VoxelBench.dll
+dotnet "$cli" b01 verify .
+python3 -B tools/run-player.py Mono
+# Die letzte Ausgabezeile des Starters ist der vollständige Pfad zur smoke.json.
+dotnet "$cli" player /pfad/zur/Mono/smoke.json
+python3 -B tools/run-player.py IL2CPP
+dotnet "$cli" player /pfad/zur/IL2CPP/smoke.json
+```
+
+Jeder Aufruf ohne `--resume` baut genau einen arm64-Release-Player in einer
+frischen Projektkopie unter `artifacts/unity/<RunId>/`. Die leere Szene
+und Backend-Einstellungen entstehen nur dort. Burst-Kompilierung ist aus.
+Der Starter prüft Architektur, Laufkennung und Backend. Der Player prüft
+Burst- und Development-Status, B01-Manifest und Dateihashes, jede Zelle und
+Abfrage und alle Rückgaben vor der Kernmessung. Die beiden P8-Kerne Linear und
+Words lesen die aus B01 kopierten Arrays. Die originalen VoxelNexus-Methoden
+Full und Binary bleiben Teil der separaten .NET-Diagnose.
+
+Der Import muss pro Backend **12/12 × Linear und Words** melden. Bei 16³ Sparse
+sind jeweils 54 Treffer für IsSet, 215 belegte und 3.881 freie Zellen zu erwarten.
+Der Import rekonstruiert B01, prüft die Matrix und die Statistik aus Rohzeiten
+und archiviert `smoke.json` bytegleich mit `report.txt` unter
+`artifacts/players/<Import-ID>/`. Derselbe Export ist erneut importierbar.
+Fehlerhafte Daten liefern Code 1 ohne gültiges Archiv. Nur Exporte aus
+vertrauenswürdigen Läufen verwenden. Die Build- und Player-Logs bleiben lokal.
+
+Das Profil `unity-player-smoke-v1` dient der Korrektheitsprüfung. Keine
+Leistungswertung oder Vermischung mit Editor-, .NET- oder Langprofilwerten.
+`BenchHead` bezeichnet den Commit vor lokalen Änderungen. `SourceSha256`
+bindet die sortierten relativen Dateinamen (UTF-8 und Nullbyte) und binären
+SHA-256-Werte der Projektkopie vor dem Import. `RunnerSha256` gilt für die
+Runtime-DLL bzw. die native GameAssembly. Die Ein-Minuten-Last vor Build
+und Start ist jeweils eine Momentaufnahme.
+
+* BuildNs umfasst Editorstart, Import und Build bis zum Editorende.
+  StartupNs reicht vom Prozessaufruf bis zur Bereitschaftsdatei nach dem
+  Laden der Szene und nutzt die Systemuhr samt Dateisystemlatenz.
+* ValidationTicks umfasst B01-Lesen und Prüfung. TransferTicks erfasst
+  getrennt die einmalige Aufbereitung von bool-, Wort- und Koordinatenarrays
+  für alle vier Zustände. TimerHz gibt die Stoppuhrfrequenz an.
+* Je Kern folgen auf die Korrektheitsprüfung drei weitere Aufwärmaufrufe
+  (WarmupTicks) und fünf Stichproben mit je 16 Aufrufen (SampleTicks).
+  Die Ablage jeder Rückgabe gehört zur Kernzeit. Die Prüfung aller Rückgaben
+  und ihre Summe je Stichprobe (ReturnSums) folgen außerhalb des Zeitfensters.
+  MedianNs und SampleSdNs sind Median und Stichprobenstandardabweichung in
+  ns je 1.024 Abfragen bzw. je Zählung eines ganzen Chunks.
+  Null Takte beim Aufwärmen bedeuten „unter Timerauflösung“. Jede
+  Kernstichprobe muss positiv sein. Bei nur wenigen Takten pro Stichprobe
+  prägt die Auflösung das Ergebnis stark.
+
 ## Offline-Bericht
 
 Nach dem Release-Build und den gewünschten Importen im Repository-Stamm ausführen.
@@ -261,8 +330,9 @@ den VoxelBench-Commit und RunnerSha256 die tatsächlich ausgeführte Labor-DLL.
 Lokale Änderungen können vom Commit abweichen. RunId trennt Wiederholungen.
 Für P10/P11 B01-Fälle anhand ihrer Merkmale und der Manifestprüfsumme
 zuordnen. Player und .NET separat ausweisen. Die Kerne in
-`experiments/managed/Kernels.cs` verwenden nur Arrays und für das Zählen
-`BitOperations.PopCount`. Die Verfügbarkeit dieser API im Player ist offen.
+`unity/VoxelBench/Assets/Runtime/Kernels.cs` verwenden nur Arrays. Der
+.NET-Helfer kopiert diese Datei in den isolierten Build und nutzt für die
+Wortzählung `BitOperations.PopCount`. Unity nutzt dort `math.countbits`.
 
 | Variante | IsSet | Zählen |
 | --- | --- | --- |

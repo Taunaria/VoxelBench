@@ -1,4 +1,5 @@
 {
   "name": "VoxelBench.Editor",
+  "references": ["VoxelBench.Runtime"],
   "includePlatforms": ["Editor"]
 }

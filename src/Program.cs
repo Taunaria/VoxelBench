@@ -6,6 +6,7 @@ using System.Text.Json;
 using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+bool player = args is ["player", _];
 bool b01 = args is ["b01", "generate" or "verify", _];
 bool html = args is ["report", _, _];
 bool chunks = args is ["chunks", _];
@@ -13,7 +14,7 @@ bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !matrix && !conversions && !memory && !html && !b01)
+if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !player)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
@@ -21,6 +22,7 @@ if (!chunks && !matrix && !conversions && !memory && !html && !b01)
     Console.Error.WriteLine("        VoxelBench matrix|long-pilot|long-matrix <Messverzeichnis>");
     Console.Error.WriteLine("        VoxelBench report <Archivwurzel> <Ausgabe.html>");
     Console.Error.WriteLine("        VoxelBench b01 generate|verify <Wurzel>");
+    Console.Error.WriteLine("        VoxelBench player <smoke.json>");
     return 2;
 }
 
@@ -44,6 +46,7 @@ try
             "long-matrix" => Archive.Matrix(args[1], "artifacts/long-matrices", "long"),
             _ => Archive.Matrix(args[1], "artifacts/matrices")
         }
+        : player ? Archive.Player(args[1], "artifacts/players")
         : memory ? Archive.Memory(args[1], "artifacts/memory")
         : chunks ? Archive.Chunks(args[1], "artifacts/chunks")
         : Archive.Import(args[1], "artifacts/runs", args.ElementAtOrDefault(2), args.ElementAtOrDefault(3));
@@ -71,6 +74,14 @@ namespace VoxelBench
                 return $"JSONL SHA256 {Hash(raw)}\n" +
                     $"Messrechner (angegeben): Konfiguration {configuration ?? "k.A."}, RAM [B] {ram ?? "k.A."}\n" +
                     run.Report();
+            });
+
+        public static string Player(string input, string root)
+            => Publish(root, directory =>
+            {
+                var raw = Path.Combine(directory, "smoke.json");
+                File.Copy(input, raw);
+                return PlayerReport.Read(raw, Hash(raw));
             });
 
         public static string Memory(string input, string root)

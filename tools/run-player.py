@@ -1,0 +1,144 @@
+"""Build and smoke-test one macOS arm64 player in a disposable copy of P9."""
+import argparse
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+import uuid
+
+from unity_host import ROOT, PROJECT, OUTPUT, VERSION, checked_editor, preflight
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def command(*args):
+    return subprocess.check_output(args, text=True, cwd=ROOT).strip()
+
+
+def wait_for_player_slot():
+    # Build workers can outlive the editor process and load averages decay slowly.
+    deadline = time.monotonic() + 300
+    while True:
+        try:
+            return preflight(False)
+        except RuntimeError as exc:
+            if time.monotonic() >= deadline:
+                raise
+            print(exc, file=sys.stderr)
+            time.sleep(10)
+
+
+def source_hash(project):
+    sources = hashlib.sha256()
+    for path in sorted(p for part in ("Assets", "Packages", "ProjectSettings") for p in (project / part).rglob("*")):
+        if path.is_file():
+            sources.update(path.relative_to(project).as_posix().encode() + b"\0")
+            sources.update(bytes.fromhex(sha(path)))
+
+    return sources.hexdigest()
+
+
+def runner_hash(backend, app):
+    binary = app / "Contents/MacOS/VoxelBench"
+    if command("lipo", "-archs", binary) != "arm64" or list(app.rglob("*burst_generated*")):
+        raise RuntimeError("Expected arm64 without Burst libraries")
+    name = "GameAssembly.dylib" if backend == "IL2CPP" else "VoxelBench.Runtime.dll"
+    libraries = list(app.rglob(name))
+    if len(libraries) != 1:
+        raise RuntimeError(f"Expected one {name} in the player")
+    library = libraries[0]
+    return sha(library)
+
+
+def build_player(backend, folder, env):
+    editor, build = checked_editor()
+    project = folder / "project"
+    for part in ("Assets", "Packages", "ProjectSettings"):
+        shutil.copytree(PROJECT / part, project / part)
+    log = folder / "build.log"
+    context = dict(Profile="unity-player-smoke-v1", PerformanceEligible=False,
+                   BenchHead=command("git", "rev-parse", "HEAD"), SourceSha256=source_hash(project),
+                   UnityBuild=build, Configuration="Release", Architecture="arm64",
+                   Hardware=command("sysctl", "-n", "machdep.cpu.brand_string"),
+                   OS=platform.platform(), StartedUtc=datetime.datetime.now(datetime.timezone.utc).isoformat())
+    context["LoadBeforeBuild"] = preflight(False)
+    start = time.monotonic_ns()
+    subprocess.run([editor, "-batchmode", "-nographics", "-quit", "--burst-disable-compilation",
+                    "-projectPath", project, "-buildTarget", "StandaloneOSX", "-logFile", log,
+                    "-executeMethod", "VoxelBench.Editor.PlayerBuild.Run"],
+                   env=env, stdout=sys.stderr, check=True, timeout=1200)
+    context["BuildNs"] = time.monotonic_ns() - start
+    if "Unable to parse file ProjectSettings/" in log.read_text(errors="replace"):
+        raise RuntimeError("Invalid project settings")
+    context["RunnerSha256"] = runner_hash(backend, folder / "VoxelBench.app")
+    return context
+
+
+def run(backend, folder, resume):
+    if platform.machine() != "arm64" or sys.platform != "darwin":
+        raise RuntimeError("Requires native macOS arm64")
+    env = dict(os.environ, VB_BACKEND=backend, VB_RUN_ID=folder.name,
+               VB_DATA_ROOT=str(ROOT), VB_OUTPUT=str(folder))
+    app = folder / "VoxelBench.app"
+    binary = app / "Contents/MacOS/VoxelBench"
+    record = folder / "build.json"
+    if resume:
+        if any((folder / name).exists() for name in ("ready", "player.log", "player.json", "smoke.json")):
+            raise RuntimeError("Player already started, use a fresh build")
+        saved = json.loads(record.read_text())
+        context = saved["Context"]
+        if (saved["RunId"] != folder.name or saved["Backend"] != backend or
+                saved["ExecutableSha256"] != sha(binary) or context["RunnerSha256"] != runner_hash(backend, app)
+                or context["SourceSha256"] != source_hash(PROJECT)):
+            raise RuntimeError("Saved build does not match the requested player or sources")
+    else:
+        context = build_player(backend, folder, env)
+        record.write_text(json.dumps(dict(RunId=folder.name, Backend=backend,
+                                          ExecutableSha256=sha(binary), Context=context), indent=2))
+    context["LoadBeforeRun"] = wait_for_player_slot()
+    start = time.time_ns()
+    subprocess.run([binary, "-batchmode", "-nographics", "--burst-disable-compilation",
+                    "-logFile", folder / "player.log"], env=env, stdout=sys.stderr, check=True, timeout=90)
+    ready = folder / "ready"
+    context["StartupNs"] = ready.stat().st_mtime_ns - start
+    context["FinishedUtc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    raw = json.loads((folder / "player.json").read_text())
+    if (ready.read_text() != folder.name or raw["RunId"] != folder.name or raw["Backend"] != backend
+            or raw["Unity"] != VERSION or raw["Burst"] or raw["Development"] or len(raw["Cases"]) != 24):
+        raise RuntimeError("Player result mismatch")
+    for row in raw["Cases"]:
+        values = [ticks * 1e9 / raw["TimerHz"] / row["CallsPerSample"] for ticks in row["SampleTicks"]]
+        row.update(MedianNs=statistics.median(values), SampleSdNs=statistics.stdev(values))
+    export = folder / "smoke.json"
+    export.write_text(json.dumps({**context, **raw}, indent=2, allow_nan=False) + "\n")
+    print(export, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("backend", choices=["Mono", "IL2CPP"])
+    parser.add_argument("--resume", type=uuid.UUID, help="RunId of an unstarted local build")
+    args = parser.parse_args()
+    folder = OUTPUT / (args.resume or uuid.uuid4()).hex
+    if not args.resume:
+        folder.mkdir(parents=True)
+    print(f"Workspace: {folder}", flush=True)
+    with (OUTPUT / "editor.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        run(args.backend, folder, args.resume)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        sys.exit(str(exc))

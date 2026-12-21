@@ -1,6 +1,6 @@
 {
   "name": "VoxelBench.Editor.Tests",
-  "references": ["VoxelBench.Editor"],
+  "references": ["VoxelBench.Editor", "VoxelBench.Runtime"],
   "includePlatforms": ["Editor"],
   "optionalUnityReferences": ["TestAssemblies"]
 }

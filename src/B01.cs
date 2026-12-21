@@ -9,13 +9,13 @@ namespace VoxelBench;
 
 internal static class B01
 {
-    private const string Revision = "a65c24eccb1128dd277074d41ad013b059f2ae96";
+    internal const string Revision = "a65c24eccb1128dd277074d41ad013b059f2ae96";
     private const string Manifest = "reference/B01/manifest.json";
     private const int QueryCount = 1024;
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true, NewLine = "\n" };
 
     private record FileEntry(string Path, int Bytes, string Sha256);
-    private record Case(int Edge, string Pattern, string Operation, string Unit, int Expected)
+    internal record Case(int Edge, string Pattern, string Operation, string Unit, int Expected)
     {
         public string Type => "bool";
         public string Seed => "offset=0";
@@ -107,6 +107,13 @@ internal static class B01
         files.Add(Manifest, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest, Format) + "\n"));
         files.Add(Manifest + ".sha256", Encoding.ASCII.GetBytes(Hash(files[Manifest]) + "  manifest.json\n"));
         return files;
+    }
+
+    internal static (string Hash, Case[] Cases) Reference()
+    {
+        byte[] manifest = Files()[Manifest];
+        using var doc = JsonDocument.Parse(manifest);
+        return (Hash(manifest), doc.RootElement.GetProperty("Cases").Deserialize<Case[]>()!);
     }
 
     public static void Generate(string root)
