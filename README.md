@@ -5,6 +5,8 @@ VoxelNexus-Runners für Full/Flex-Konvertierungen (#414), ein geprüftes
 [BenchmarkDotNet-Paar](#chunk-vergleich), die [vollständige Matrix](#vollständige-matrix)
 oder Messdaten aus dem [Langprofil](#langprofil-und-wiederholbarkeit)
 für BinaryChunk und FullChunk&lt;bool&gt;.
+Das separate [Speicherprofil](#speicherprofil) vergleicht Binary/Full für bool
+und Full/Flex für uint32.
 Ein Smoke-Lauf prüft die Messkette.
 Er erlaubt keine Aussage zur Release-Performance.
 
@@ -227,3 +229,94 @@ die relative Spannweite 10 % übersteigt, entfällt die Leistungswertung für
 das ganze Paar. Die 10-%-Regel ist eine konservative Warnschwelle. Die Matrix
 zeigt solche Fälle zur Diagnose. Fehlende Starts, widersprüchliche Belege
 und unvollständige Matrizen brechen den Import ab.
+
+## Speicherprofil
+
+Auf einem 64-Bit-Mac im Repository-Stamm mit .NET SDK 10, Python ab 3.11,
+Git, tar, sysctl, /usr/bin/time und Zugriff auf die VoxelNexus-Paketquellen
+ausführen. Keine parallelen Messaufträge starten. Der Helfer entpackt nur
+den festen Commit `a65c24eccb1128dd277074d41ad013b059f2ae96` aus dem angegebenen
+Klon und baut den Messläufer neben der Kopie in einem temporären Verzeichnis.
+
+```bash
+set -euo pipefail
+dotnet build VoxelBench.slnx -c Release
+dotnet test VoxelBench.slnx -c Release --no-build
+log=$(mktemp)
+python3 tools/run-memory.py /pfad/zu/VoxelNexus | tee "$log"
+raw=$(tail -1 "$log")
+result=$(mktemp)
+dotnet run -c Release --no-build --project src -- memory "$raw" | tee "$result"
+python3 tests/verify-memory.py "$raw" "$(tail -1 "$result")"
+```
+
+Der erste Ausgabepfad enthält auch bei Abbruch die bis dahin vorhandenen Daten.
+Nur vollständige Läufe mit fünf Reihen zu je 72 Prozessen erhalten unter
+`artifacts/memory/<Import-ID>/` eine unveränderte `memory.jsonl`, eine
+`report.txt` und eine `summary.json` für die weitere Auswertung. Der Import
+prüft Zeitfolge, IDs, Laufumgebung, Kontrollwerte, Paarbildung und Vollständigkeit.
+Die Eingabe muss aus einem vertrauenswürdigen Lauf stammen. Die Prüfsumme
+bindet die Zusammenfassung an die archivierten Bytes.
+
+### Vergleich und Messgrenzen
+
+Jede Reihe startet je Zustand und Variante einen eigenen Prozess. Die
+Reihenfolge der beiden Varianten wechselt zwischen den Reihen. Die
+Referenzprüfung kontrolliert die Zellwerte vor der Messung und bei uint32
+auch nach den Zugriffen. Alle Zugriffsoperationen werden zuerst aufgewärmt.
+
+* **bool** nutzt die vier P3-Zustände 8³ und 16³ mit Sparse und Checkerboard.
+  Der Aufbau umfasst Konstruktor und Befüllung mit Offset 0. Die drei
+  Originalmethoden pro Zustand messen die Allokation je 1.024 IsSet-Abfragen
+  bzw. je Zählung des ganzen Chunks. Die Koordinaten decken bei 8³ jede Zelle
+  zweimal, bei 16³ das erste Viertel ab. Der Aufbau der Benchmarksuite liegt
+  außerhalb der Messung. Speicher wird pro Zustand nur einmal gewertet.
+* **uint32** verwendet die vier Kanten und acht Muster der P0-Vollmatrix.
+  Full entsteht mit `ConversionData.Full`, Flex mit `ChunkConverter.ToFlex`
+  aus einem vorhandenen Full. Die Allokationen beim Aufbau gelten für diese
+  unterschiedlichen Erzeugungswege. Jeder Lese- und Schreibdurchgang beginnt
+  mit einem frischen Chunk und umfasst 4.096 Zugriffe mit Schritt 1 oder 4.051
+  modulo Zellzahl. Schreibwerte wechseln zwischen 23 und 24. Gemessen wird
+  der Zustand vor Änderungen. Schreiballokationen erscheinen separat.
+* **Nutzdaten und Kapazität** folgen dem fixierten VoxelNexus-Modell.
+  Dense ist die dichte Vergleichsgröße (1 bzw. 4 B je Zelle). Occupied
+  zählt Werte ungleich null. Payload umfasst Base (ein Basiswert je Knoten)
+  und ValueBuffer (gesamte Wertpuffer einschließlich freier Plätze).
+  Binary reserviert 8 B pro angefangenen 64 Zellen. Flex kann homogene
+  Bereiche ohne Wertpuffer darstellen. ChildReferences zählt nur die
+  Verweisplätze. Objektköpfe, weitere Felder, Metadaten und Ausrichtung sind
+  darin nicht enthalten. Die Größen überlappen und dürfen nicht summiert werden.
+* **Gehaltene Bytes** sind eine Schätzung des zusätzlichen verwalteten
+  Speichers pro Instanz. Vor jedem Prozessfall müssen 64 isolierte 4-KiB-Arrays
+  denselben Heap-Zuwachs wie ihre Allokation einschließlich Header ergeben.
+  Nach Aufwärmen und vollständiger GC wird die Heapgröße abzüglich
+  Fragmentierung bei 0, N und 2N lebenden Chunks sowie nach Leeren desselben
+  Halters erfasst. N beträgt 256, 64, 8 bzw. 2 bei Kanten 8, 16, 32 bzw. 64.
+  Der Zuwachs von 0 bis 2N geteilt durch 2N schließt konstant gehaltene Quellen
+  und geteilte Daten aus. Das Speichermodell zählt Referenzen innerhalb einer
+  Wurzel nur einmal. Die Einzelmodelle werden nicht über Wurzeln summiert.
+  Nicht positive oder unplausible Zuwächse, mehr als 5 % Abweichung der
+  zweiten Stufe oder des Rückstands bezogen auf die erste Stufe sowie eine
+  Spannweite über 5 % des Medians führen zu k.A. Die Grenze ist eine
+  Plausibilitätsregel. Rohwerte bleiben erhalten.
+* **Allokationen** sind Differenzen von `GC.GetAllocatedBytesForCurrentThread`
+  für den Aufbau bzw. die Operation. Der Leeraufruf muss 0 B ergeben.
+  Temporäre Objekte zählen mit, andere Threads und native Allokationen
+  bleiben außen vor. PeakRss ist die absolute Prozessspitze in Bytes laut
+  `/usr/bin/time -l` einschließlich Start, Referenzen, Kontrollen und GC.
+
+### Datenaustausch
+
+Das Profil `memory-v1` liefert Context mit RunId, UTC, Quellständen,
+Hardware und Konfiguration. RunnerSha256 bezieht sich auf die verketteten
+Bytes von run-memory.py, ChunkMemory.csproj und Program.cs des Messläufers.
+BenchHead bezeichnet den Stand vor etwaigen lokalen Änderungen.
+Je RunId und SHA-256 nur einen Import berücksichtigen. Gleiche RunId mit
+abweichendem Hash als Konflikt behandeln. Cases enthält Typ, Variante,
+Erzeugungsweg, Kante, Muster, Seed, Belegung, Instanzzahl und Warnungen.
+Metrics enthält pro Name und Unit die Anzahl gültiger Werte, Median und
+Stichprobenstandardabweichung über fünf Starts. B/Zelle bezieht sich auf
+das ganze Volumen. Bei fehlender Prozessspitze oder unsicherer Schätzung
+bleiben die betroffenen Kennzahlen null. Eine echte 0 ist ein Messwert.
+Nur gleiche Profile, Typen, Muster, Operationen, Einheiten und kompatible
+Umgebungen vergleichen. Das Speicherprofil gibt keine Laufzeitbewertung ab.

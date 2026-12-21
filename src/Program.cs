@@ -7,13 +7,15 @@ using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 bool chunks = args is ["chunks", _];
+bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !matrix && !conversions)
+if (!chunks && !matrix && !conversions && !memory)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
+    Console.Error.WriteLine("        VoxelBench memory <memory.jsonl>");
     Console.Error.WriteLine("        VoxelBench matrix|long-pilot|long-matrix <Messverzeichnis>");
     return 2;
 }
@@ -26,6 +28,7 @@ try
             "long-matrix" => Archive.Matrix(args[1], "artifacts/long-matrices", "long"),
             _ => Archive.Matrix(args[1], "artifacts/matrices")
         }
+        : memory ? Archive.Memory(args[1], "artifacts/memory")
         : chunks ? Archive.Chunks(args[1], "artifacts/chunks")
         : Archive.Import(args[1], "artifacts/runs", args.ElementAtOrDefault(2), args.ElementAtOrDefault(3));
     Console.WriteLine(File.ReadAllText(report));
@@ -52,6 +55,14 @@ namespace VoxelBench
                 return $"JSONL SHA256 {Hash(raw)}\n" +
                     $"Messrechner (angegeben): Konfiguration {configuration ?? "k.A."}, RAM [B] {ram ?? "k.A."}\n" +
                     run.Report();
+            });
+
+        public static string Memory(string input, string root)
+            => Publish(root, directory =>
+            {
+                var raw = Path.Combine(directory, "memory.jsonl");
+                File.Copy(input, raw);
+                return MemoryReport.Read(raw, Hash(raw), Path.Combine(directory, "summary.json"));
             });
 
         public static string Chunks(string input, string root)
