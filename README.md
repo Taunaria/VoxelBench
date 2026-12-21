@@ -1,0 +1,80 @@
+# VoxelBench
+
+Die .NET-10-CLI importiert **eine** vollständige JSONL-Datei des VoxelNexus-Runners
+für Full/Flex-Konvertierungen (#414). Ein Smoke-Lauf prüft die Messkette.
+Er erlaubt keine Aussage zur Release-Performance.
+
+## Schnellstart
+
+Im Repository-Stamm mit .NET SDK 10 ausführen. Die CLI nutzt die Standardbibliothek,
+die Tests benötigen xUnit und das Test-SDK.
+
+```bash
+dotnet build VoxelBench.slnx -c Release
+dotnet test VoxelBench.slnx -c Release --no-build
+dotnet run -c Release --no-build --project src -- import /pfad/zum/lauf.jsonl
+```
+
+Die letzte Ausgabezeile nennt den Bericht. Jeder erfolgreiche Import erhält unter
+`artifacts/runs/<ID>/` eine unveränderte `raw.jsonl` und eine `report.txt` mit SHA-256,
+UTC, Quellständen und Umgebung. Auch erneutes Einlesen erzeugt eine neue ID.
+Build- und Laufdaten unter `artifacts/` bleiben lokal. Ungültige Eingaben liefern
+Exitcode 1, falsche Argumente 2. Die Eingabedatei bleibt erhalten.
+
+Optional folgen nach dem Dateinamen die Buildkonfiguration des **Messprogramms**
+(Release oder Debug) und der physische RAM des **Messrechners** in Bytes.
+Ohne diese Angaben steht dort k.A. Das gilt auch für fehlende Herkunftsdaten.
+Der Runner liefert keinen Seed. Beim geprüften Quellhash wird der feste Hash-Seed
+`0x4142026` für Random, Organic und Destroyed aus `ConversionData.Value` zugeordnet.
+Homogeneous verwendet keinen Seed.
+
+## Original-Smoke reproduzieren
+
+Bash auf macOS oder Linux mit Python 3, Git, /usr/bin/time und Lesezugriff auf
+VoxelNexus und dessen Paketquellen. Ein vorhandener, vollständig bestückter
+NuGet-Cache genügt ebenfalls. Nach dem Build oben im selben Verzeichnis ausführen.
+
+```bash
+set -euo pipefail
+tmp=$(mktemp -d)
+git clone --no-tags --no-checkout https://github.com/Taunaria/VoxelNexus.git "$tmp/nexus"
+git -C "$tmp/nexus" checkout --detach a65c24eccb1128dd277074d41ad013b059f2ae96
+(
+  cd "$tmp/nexus"
+  dotnet build benchmarks/VoxelNexus.Benchmarks -c Release -m:1
+  LC_ALL=C python3 scripts/run-conversion-benchmarks.py --smoke --output "$tmp/smoke.jsonl"
+)
+case "$(uname)" in
+  Darwin) ram=$(sysctl -n hw.memsize) ;;
+  Linux) ram=$(awk '/^MemTotal:/ {printf "%.0f", $2 * 1024}' /proc/meminfo) ;;
+esac
+dotnet run -c Release --no-build --project src -- import "$tmp/smoke.jsonl" Release "$ram" | tee "$tmp/import.txt"
+python3 tests/verify-smoke.py "$tmp/smoke.jsonl" "$(tail -1 "$tmp/import.txt")"
+```
+
+Der letzte Schritt vergleicht Rohkopie, Stichprobenzahl, Mediane, Prozessspitzen
+und Zeitverhältnisse für alle acht Paare unabhängig mit Python.
+`--smoke` begrenzt den Lauf auf 32 Messzeilen. Ohne diesen Schalter würde der
+Runner 512 Fälle ausführen.
+
+## Abdeckung am geprüften VoxelNexus-Stand
+
+| Quelle | Abdeckung | Grenzen |
+| --- | --- | --- |
+| BinaryChunkHotPathBenchmarks | BinaryChunk und FullChunk&lt;bool&gt;, 16³ und 17×9×5, Sparse/Checkerboard/Full, CountSetBits, Union und AllSet | Kein Flex, keine uint32-Konvertierung, separate BenchmarkDotNet-Suite |
+| ConversionBenchmarks | uint32, Kanten 8/16/32/64, acht Muster, ToFlex, ToFull und beide Roundtrips jeweils gegen naive Indexer-Kopie | BenchmarkDotNet ShortRun, keine Einzelzugriffe oder Prozessspitze im JSONL-Format |
+| scripts/run-conversion-benchmarks.py | Je Größe und Muster acht Konvertierungen und acht sequenzielle/verteilte Lese- und Schreibfälle, fünf Stichproben je Prozess | Smoke nur 8³ Homogeneous und Random. Zugriffe pro access bleiben in der Rohdatei |
+
+Der Import erwartet genau einen Lauf von environment bis finished. Er prüft die
+vollständige Fallmenge des jeweiligen Modus, Einheit, Typ und Stichproben.
+Die Paarbildung erfolgt über Kantenlänge, Muster und Operation mit oder ohne
+Naive-Präfix. Laufzeitumgebung und Seed müssen im Paar übereinstimmen.
+Fehlende, doppelte und unbekannte Fälle brechen den Import ab.
+
+Zeitverhältnis = Median(ns/Chunk naiv) / Median(ns/Chunk optimiert).
+Ein Wert über 1 bedeutet hier eine geringere optimierte Zeit. Bei Nenner 0
+erscheint n/a. Allokationen sind der Median der auf dem aktuellen Thread
+zugewiesenen Bytes pro Chunk. GC 0/1/2 zeigt separat die Mediane der
+Speicherbereinigungen pro Chunk und Generation. Die absolute Prozessspitze
+(RSS in Bytes) enthält auch Start, Eingabedaten, Prüfung und JIT-Kompilierung.
+Die Speicherabschätzungen fullMemory/flexMemory bleiben in den Rohdaten.

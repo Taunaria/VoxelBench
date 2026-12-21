@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/VoxelBench.csproj" />
+  <Project Path="tests/VoxelBench.Tests.csproj" />
+</Solution>
