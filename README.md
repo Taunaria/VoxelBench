@@ -34,6 +34,113 @@ Der Runner liefert keinen Seed. Beim geprüften Quellhash wird der feste Hash-Se
 `0x4142026` für Random, Organic und Destroyed aus `ConversionData.Value` zugeordnet.
 Homogeneous verwendet keinen Seed.
 
+## Referenz B01
+
+B01 enthält die Eingaben und Sollwerte der zwölf P3-Fälle für andere
+Implementierungen. Die Prüfung misst keine Laufzeit und erzeugt keinen Punkt
+im Offline-Bericht. Historische Importe bleiben unverändert und erhalten
+keine nachträgliche B01-Kennung.
+
+### Reproduzieren und prüfen
+
+Im Repository-Stamm mit .NET SDK 10. Spiele haben Vorrang. Vor dem Start
+Prozesse und Last prüfen, bei laufenden Spiele-Builds oder unklarer Last
+warten. Die Befehle einzeln nacheinander ausführen.
+
+```bash
+dotnet build VoxelBench.slnx -c Release -m:1
+dotnet test VoxelBench.slnx -c Release --no-build -m:1
+dotnet run -c Release --no-build --project src -- b01 verify .
+```
+
+`verify` vergleicht den vollständigen Inhalt der beiden B01-Verzeichnisse
+mit einer Neuberechnung einschließlich Manifest und Prüfsummen. Eine falsche
+Reihenfolge fällt auch bei nachträglich angepassten Prüfsummen auf.
+Bei Erfolg erscheint eine JSON-Zeile mit `Dataset` B01, `Cases` 12 und
+`ManifestSha256`. Ein Datenfehler liefert Exitcode 1, falsche Argumente 2.
+
+Für eine separate Kopie einen neuen Zielpfad wählen. Vorhandene Ziele bleiben
+erhalten. `generate` legt beide Verzeichnisse an und prüft das Ergebnis.
+
+```bash
+tmp=$(mktemp -d)
+dotnet run -c Release --no-build --project src -- b01 generate "$tmp/kopie"
+dotnet run -c Release --no-build --project src -- b01 verify "$tmp/kopie"
+```
+
+Der unabhängige Abgleich benötigt zusätzlich Bash, Git, tar, diff, den lokalen
+VoxelNexus-Klon mit dem unten genannten Commit und Zugriff auf die Paketquellen
+oder einen vollständigen Cache. Nach dem Release-Build ausführen.
+
+```bash
+bash tools/check-b01.sh /pfad/zu/VoxelNexus
+```
+
+Der Helfer prüft die gelieferten Dateien, erzeugt zwei frische Kopien und
+vergleicht alle Bytes miteinander und mit dem Repository. Er entpackt nur
+den fixierten Commit mit `git archive`. Der separate Prüfer referenziert die
+Originalsuite und vergleicht jede Zelle, alle Koordinaten und Einzelantworten
+sowie die 24 Rückgaben der Originalmethoden ohne Zeitmessung. Erwartet wird
+`B01 OK: 12/12 pairs`. Das zuerst ausgegebene temporäre Verzeichnis enthält
+die beiden Kopien und den isolierten Build.
+
+### Austauschformat
+
+`reference/B01/manifest.json` ist UTF-8 ohne BOM mit LF. Die SHA-256-Datei
+daneben bezieht sich auf die exakten Manifestbytes. `Files` nennt relative
+Pfade ab der Wurzel, Bytezahlen und SHA-256 über die jeweiligen Rohbytes.
+Alle Nutzdateien in `datasets/B01` sind ohne Kopfzeile oder Trennzeichen.
+`E` steht für 8 oder 16, `P` für Sparse oder Checkerboard.
+
+| Datei | Inhalt |
+| --- | --- |
+| `E.xyz.bin` | 1.024 Tripel x, y, z, je Komponente UInt32 Little Endian |
+| `E-P.full.bin` | Je Zelle ein Byte 0 oder 1 in linearer Reihenfolge |
+| `E-P.words.bin` | Dieselben Zellen als UInt64 Little Endian, acht Bytes je Wort |
+| `E-P.answers.bin` | Je Abfrage ein Antwortbyte 0 oder 1 in Abfragereihenfolge |
+
+Alle Achsen beginnen bei null. Bei X = Y = Z = E läuft x zuerst, dann y,
+dann z. Zellindex j = x + X·(y + Y·z), Volumen V = X·Y·Z. Offset 0 auf
+allen Achsen, kein Zufallsseed. Sparse belegt Zellen, wenn 31x + 17y + 13z
+durch 19 teilbar ist. Checkerboard belegt Zellen mit geradem x + y + z.
+
+Wortindex = j div 64, Bit = j mod 64 vom niederwertigsten Bit aus.
+Bei V mod 64 = r > 0 sind im letzten Wort nur die unteren r Bits gültig.
+Die übrigen Bits müssen null sein. Bei r = 0 sind alle 64 Bits gültig.
+Die Tests mit 63, 64 und 65 Zellen gehören außerhalb der zwölf Fälle zur
+Formatprüfung.
+
+`Cases` nutzt die P6-Merkmale Edge, Pattern, Type, Seed und Operation.
+`Expected` gilt für jede Variante in `Variants` (je eine P6-Zeile mit
+Variant Binary oder Full). `Unit` bezeichnet die Bezugsgröße. IsSet zählt
+Treffer für i = 0 bis 1023 bei j = i mod V. Bei 8³ sind das zwei vollständige
+Durchgänge, bei 16³ nur z = 0 bis 3. CountSetBits und CountClearBits zählen
+belegte bzw. freie Zellen des gesamten Chunks.
+
+| E | P | IsSet | CountSetBits | CountClearBits |
+| --- | --- | ---: | ---: | ---: |
+| 8 | Sparse | 54 | 27 | 485 |
+| 8 | Checkerboard | 512 | 256 | 256 |
+| 16 | Sparse | 54 | 215 | 3881 |
+| 16 | Checkerboard | 512 | 2048 | 2048 |
+
+### Herkunft und Versionierung
+
+`Revision` bezeichnet VoxelNexus `a65c24eccb1128dd277074d41ad013b059f2ae96`.
+`BenchBase` ist der P6-Ausgangsstand. Referenzumgebung ist .NET 10 auf
+Apple M5. Unity-Patch und Pakete bleiben bis P9 explizit offen.
+Die CLI liefert den beim Build eingebetteten VoxelBench-Commit in `BenchHead`
+(ohne Git-Information null), die SHA-256 der ausgeführten DLL in
+`RunnerSha256` sowie Runtime, Architektur und Betriebssystem separat zum
+Manifesthash. Lokale Änderungen können vom Commit abweichen. Für Vergleiche
+einen sauberen Git-Stand bauen und die Ausgabe zusammen mit SDK-Version,
+Hardware und Laufkontext sichern. Ein neuer Build allein ändert B01 nicht.
+
+Änderungen an Referenzstand, Regeln, Reihenfolge, Kodierung oder Sollwerten
+erhalten eigene Verzeichnisse unter `reference/B02` und `datasets/B02` und
+einen eigenen Generatorstand. B01, seine Prüfung und alle früheren Rohdaten
+bleiben erhalten. Bei Vergleichen Datenversion und Manifesthash mitführen.
+
 ## Offline-Bericht
 
 Nach dem Release-Build und den gewünschten Importen im Repository-Stamm ausführen.

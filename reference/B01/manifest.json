@@ -1,0 +1,253 @@
+{
+  "Dataset": "B01",
+  "Revision": "a65c24eccb1128dd277074d41ad013b059f2ae96",
+  "DotNet": 10,
+  "ReferenceHardware": "Apple M5",
+  "BenchBase": "bf99a173a14d4d273c1d0dc1aae35feca1aa46a6",
+  "Unity": {
+    "Patch": null,
+    "Packages": null,
+    "Status": "pending P9"
+  },
+  "Shape": "X=Y=Z=Edge",
+  "Index": "j=x\u002BX*(y\u002BY*z), zero-based, x fastest",
+  "OffsetSeed": 0,
+  "RandomSeed": null,
+  "Sparse": "(31*x\u002B17*y\u002B13*z)%19 == 0",
+  "Checkerboard": "(x\u002By\u002Bz)%2 == 0",
+  "QueryCount": 1024,
+  "Queries": "i=0..1023, j=i%(X*Y*Z), xyz: uint32 LE x,y,z",
+  "Full": "uint8 0/1 per j",
+  "Answers": "uint8 0/1 per i",
+  "Words": "uint64 LE, word=j/64 (floor), bit=j%64 from LSB, unused high bits zero",
+  "Cases": [
+    {
+      "Edge": 8,
+      "Pattern": "Sparse",
+      "Operation": "IsSet",
+      "Unit": "1024 Abfragen",
+      "Expected": 54,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 8,
+      "Pattern": "Sparse",
+      "Operation": "CountSetBits",
+      "Unit": "Chunk",
+      "Expected": 27,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 8,
+      "Pattern": "Sparse",
+      "Operation": "CountClearBits",
+      "Unit": "Chunk",
+      "Expected": 485,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 8,
+      "Pattern": "Checkerboard",
+      "Operation": "IsSet",
+      "Unit": "1024 Abfragen",
+      "Expected": 512,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 8,
+      "Pattern": "Checkerboard",
+      "Operation": "CountSetBits",
+      "Unit": "Chunk",
+      "Expected": 256,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 8,
+      "Pattern": "Checkerboard",
+      "Operation": "CountClearBits",
+      "Unit": "Chunk",
+      "Expected": 256,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 16,
+      "Pattern": "Sparse",
+      "Operation": "IsSet",
+      "Unit": "1024 Abfragen",
+      "Expected": 54,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 16,
+      "Pattern": "Sparse",
+      "Operation": "CountSetBits",
+      "Unit": "Chunk",
+      "Expected": 215,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 16,
+      "Pattern": "Sparse",
+      "Operation": "CountClearBits",
+      "Unit": "Chunk",
+      "Expected": 3881,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 16,
+      "Pattern": "Checkerboard",
+      "Operation": "IsSet",
+      "Unit": "1024 Abfragen",
+      "Expected": 512,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 16,
+      "Pattern": "Checkerboard",
+      "Operation": "CountSetBits",
+      "Unit": "Chunk",
+      "Expected": 2048,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    },
+    {
+      "Edge": 16,
+      "Pattern": "Checkerboard",
+      "Operation": "CountClearBits",
+      "Unit": "Chunk",
+      "Expected": 2048,
+      "Type": "bool",
+      "Seed": "offset=0",
+      "Variants": [
+        "Binary",
+        "Full"
+      ]
+    }
+  ],
+  "Files": [
+    {
+      "Path": "datasets/B01/16-Checkerboard.answers.bin",
+      "Bytes": 1024,
+      "Sha256": "85a37800231e38f9ce3000673af2c877bb616cd1d351cba6a9cfa0760d7ebcc8"
+    },
+    {
+      "Path": "datasets/B01/16-Checkerboard.full.bin",
+      "Bytes": 4096,
+      "Sha256": "b3fa8b48a26ee24a3a6111fa5f612b725e8900a3c590e19f0291eb03ef5eb6d2"
+    },
+    {
+      "Path": "datasets/B01/16-Checkerboard.words.bin",
+      "Bytes": 512,
+      "Sha256": "35e7a1a5fe0a07367d4a66ccbb67547f8843c1cc15362359e245801a437075f1"
+    },
+    {
+      "Path": "datasets/B01/16-Sparse.answers.bin",
+      "Bytes": 1024,
+      "Sha256": "d90a6133fd3b60e022ced96f45597ce717e71f89dcdbb17f166511870ce33a32"
+    },
+    {
+      "Path": "datasets/B01/16-Sparse.full.bin",
+      "Bytes": 4096,
+      "Sha256": "bb26fd5063f2683e00398dbd47152e268f49ad6be65a39523973d1af4a54c8f8"
+    },
+    {
+      "Path": "datasets/B01/16-Sparse.words.bin",
+      "Bytes": 512,
+      "Sha256": "7fef850be1cb4d7bc3ddb8833d79987ee968b8143b524cb622526c8f653a31a1"
+    },
+    {
+      "Path": "datasets/B01/16.xyz.bin",
+      "Bytes": 12288,
+      "Sha256": "f6bacc396f81b4b52f5c6f208b24cdf3d6fe8218e51f12f8cbc148403171eb20"
+    },
+    {
+      "Path": "datasets/B01/8-Checkerboard.answers.bin",
+      "Bytes": 1024,
+      "Sha256": "b188312bcff32ff9bce0e4295342c0964a795da2e94c1d400306e003876e6d64"
+    },
+    {
+      "Path": "datasets/B01/8-Checkerboard.full.bin",
+      "Bytes": 512,
+      "Sha256": "76207d2242685da9f4daccb73ea33880911ae0aabf3c86a15b64ae19baddfed0"
+    },
+    {
+      "Path": "datasets/B01/8-Checkerboard.words.bin",
+      "Bytes": 64,
+      "Sha256": "8dfc3b10efc45812b589d1d46f7c227823b0fb32cd03999274105742507af069"
+    },
+    {
+      "Path": "datasets/B01/8-Sparse.answers.bin",
+      "Bytes": 1024,
+      "Sha256": "8418708e0a123ea3f82d8bb31e5f73fdbdf4e4dc9a73a6ea6c462f1acd360a6e"
+    },
+    {
+      "Path": "datasets/B01/8-Sparse.full.bin",
+      "Bytes": 512,
+      "Sha256": "d60a43526e9015595cb876847126c46c0843df6c234efaee7c232b4b0683c899"
+    },
+    {
+      "Path": "datasets/B01/8-Sparse.words.bin",
+      "Bytes": 64,
+      "Sha256": "3a4423d01013a17fdb248d81a755ebcb20f237fac6b235c5ec412bcbb8eecfd9"
+    },
+    {
+      "Path": "datasets/B01/8.xyz.bin",
+      "Bytes": 12288,
+      "Sha256": "d89669bacc039eaff8e9349a487c05d5829d25685abef1339f2b632fc630ff66"
+    }
+  ]
+}

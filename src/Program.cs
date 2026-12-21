@@ -6,24 +6,33 @@ using System.Text.Json;
 using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+bool b01 = args is ["b01", "generate" or "verify", _];
 bool html = args is ["report", _, _];
 bool chunks = args is ["chunks", _];
 bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !matrix && !conversions && !memory && !html)
+if (!chunks && !matrix && !conversions && !memory && !html && !b01)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
     Console.Error.WriteLine("        VoxelBench memory <memory.jsonl>");
     Console.Error.WriteLine("        VoxelBench matrix|long-pilot|long-matrix <Messverzeichnis>");
     Console.Error.WriteLine("        VoxelBench report <Archivwurzel> <Ausgabe.html>");
+    Console.Error.WriteLine("        VoxelBench b01 generate|verify <Wurzel>");
     return 2;
 }
 
 try
 {
+    if (b01)
+    {
+        if (args[1] == "generate") B01.Generate(args[2]);
+        B01.Verify(args[2]);
+        Console.WriteLine(B01.Provenance(args[2]));
+        return 0;
+    }
     if (html)
     {
         Console.WriteLine(HtmlReport.Write(args[1], args[2]));
@@ -45,7 +54,7 @@ try
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                           or JsonException or ArgumentException)
 {
-    Console.Error.WriteLine($"{(html ? "Bericht" : "Import")} fehlgeschlagen: {ex.Message}");
+    Console.Error.WriteLine($"{(b01 ? "B01" : html ? "Bericht" : "Import")} fehlgeschlagen: {ex.Message}");
     return 1;
 }
 

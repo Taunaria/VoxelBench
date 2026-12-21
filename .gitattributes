@@ -53,3 +53,7 @@
 
 # Voxel models
 *.[vV][oO][xX] filter=lfs diff=lfs merge=lfs -text
+
+# B01 fixtures contain exact bytes
+datasets/B01/*.bin binary
+reference/B01/*.sha256 text eol=lf
