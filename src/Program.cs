@@ -7,18 +7,21 @@ using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 bool chunks = args is ["chunks", _];
+bool matrix = args is ["matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !conversions)
+if (!chunks && !matrix && !conversions)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
+    Console.Error.WriteLine("        VoxelBench matrix <Messverzeichnis>");
     return 2;
 }
 
 try
 {
-    var report = chunks ? Archive.Chunks(args[1], "artifacts/chunks")
+    var report = matrix ? Archive.Matrix(args[1], "artifacts/matrices")
+        : chunks ? Archive.Chunks(args[1], "artifacts/chunks")
         : Archive.Import(args[1], "artifacts/runs", args.ElementAtOrDefault(2), args.ElementAtOrDefault(3));
     Console.WriteLine(File.ReadAllText(report));
     Console.WriteLine(Path.GetFullPath(report));
@@ -55,7 +58,21 @@ namespace VoxelBench
                 return ChunkReport.Read(raw, Hash(raw));
             });
 
-        private static string Hash(string path)
+        public static string Matrix(string input, string root)
+            => Publish(root, directory =>
+            {
+                var raw = Directory.CreateDirectory(Path.Combine(directory, "raw")).FullName;
+                foreach (var file in Directory.EnumerateFiles(input))
+                {
+                    if (!file.EndsWith(".json", StringComparison.Ordinal) &&
+                        !file.EndsWith(".json.log", StringComparison.Ordinal))
+                        throw new InvalidDataException($"Unerwartete Matrixdatei: {Path.GetFileName(file)}.");
+                    File.Copy(file, Path.Combine(raw, Path.GetFileName(file)));
+                }
+                return ChunkReport.Matrix(raw);
+            });
+
+        internal static string Hash(string path)
         {
             using var stream = File.OpenRead(path);
             return Convert.ToHexStringLower(SHA256.HashData(stream));

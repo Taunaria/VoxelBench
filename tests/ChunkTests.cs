@@ -133,4 +133,115 @@ public class ChunkTests : IDisposable
         Assert.Throws<FileNotFoundException>(() => Archive.Chunks(Raw, temp.FullName));
         Assert.Empty(temp.GetDirectories());
     }
+
+    private string MatrixFixture()
+    {
+        var input = temp.CreateSubdirectory("input").FullName;
+        var id = Guid.NewGuid();
+        int index = 0;
+        foreach (var (edge, pattern, hits, set, clear) in new[]
+        {
+            (16, "Sparse", 54, 215, 3881), (8, "Checkerboard", 512, 256, 256),
+            (8, "Sparse", 54, 27, 485), (16, "Checkerboard", 512, 2048, 2048)
+        })
+        foreach (var (op, expected) in new[] { ("IsSet", hits), ("CountClearBits", clear), ("CountSetBits", set) })
+        {
+            string path = Path.Combine(input, $"{index}.json");
+            File.WriteAllText(path + ".log", "// Failed to set up high priority\n// * Warnings *\nMinIterationTime\n// * Legends *\nIgnore");
+            Fixture(op, edge, pattern, (_, check) =>
+            {
+                check["Binary"] = expected;
+                check["Full"] = expected;
+                check["StartedUtc"] = $"2026-01-01T10:{index:D2}:00Z";
+                check["FinishedUtc"] = $"2026-01-01T10:{index:D2}:30Z";
+                check["RunId"] = id;
+                check["LogSha256"] = Archive.Hash(path + ".log");
+            });
+            File.Move(Raw, path);
+            File.Move(Raw + ".check.json", path + ".check.json");
+            index++;
+        }
+        return input;
+    }
+
+    [Fact]
+    public void PublishesOnlyOneCompleteOrderedMatrixWithAllEvidence()
+    {
+        var input = MatrixFixture();
+        string report = Archive.Matrix(input, temp.FullName);
+        string text = File.ReadAllText(report);
+        Assert.Contains("12/12 gültige Paare", text);
+        Assert.Contains("Diagnose", text);
+        Assert.Contains("512/512 Zellen", text);
+        Assert.Contains("1024/4096 Zellen", text);
+        Assert.True(text.IndexOf("8x8x8 Sparse bool IsSet", StringComparison.Ordinal) <
+            text.IndexOf("16x16x16 Sparse bool IsSet", StringComparison.Ordinal));
+        Assert.Equal(24, text.Split("n=3 | Median").Length - 1);
+        Assert.Equal(12, text.Split("Failed to set up high priority | MinIterationTime").Length - 1);
+        Assert.DoesNotContain("Ignore", text);
+        Assert.DoesNotContain("Lücke", text);
+        Assert.DoesNotContain("Naive", text);
+        foreach (var file in Directory.GetFiles(input))
+            Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Path.Combine(
+                Path.GetDirectoryName(report)!, "raw", Path.GetFileName(file))));
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("extra duplicate")]
+    [InlineData("duplicate instead")]
+    [InlineData("missing check")]
+    [InlineData("different run")]
+    [InlineData("different host")]
+    [InlineData("overlap")]
+    [InlineData("different returns")]
+    [InlineData("both wrong")]
+    [InlineData("wrong size")]
+    [InlineData("bad stats")]
+    [InlineData("damaged log")]
+    [InlineData("damaged export")]
+    [InlineData("orphan")]
+    [InlineData("P0")]
+    public void RejectsInvalidMatrixWithoutPublishing(string error)
+    {
+        var input = MatrixFixture();
+        var raw = Path.Combine(input, "0.json");
+        var check = JsonNode.Parse(File.ReadAllText(raw + ".check.json"))!;
+        var export = JsonNode.Parse(File.ReadAllText(raw))!;
+        switch (error)
+        {
+            case "different run": check["RunId"] = Guid.NewGuid(); break;
+            case "different host": export["HostEnvironmentInfo"]!["ProcessorName"] = "other"; break;
+            case "overlap": check["FinishedUtc"] = "2026-01-01T10:01:01Z"; break;
+            case "different returns": check["Full"] = 53; break;
+            case "both wrong": check["Full"] = 53; check["Binary"] = 53; break;
+            case "wrong size": check["SizeLabel"] = "8x8x8"; check["CellsChecked"] = 512; break;
+            case "bad stats": export["Benchmarks"]![0]!["Statistics"]!["Median"] = 99; break;
+        }
+        File.WriteAllText(raw, export.ToJsonString());
+        check["Sha256"] = Archive.Hash(raw);
+        File.WriteAllText(raw + ".check.json", check.ToJsonString());
+        switch (error)
+        {
+            case "missing":
+            case "extra duplicate":
+            case "duplicate instead":
+                foreach (string suffix in new[] { "", ".check.json", ".log" })
+                {
+                    if (error == "missing") File.Delete(raw + suffix);
+                    else File.Copy(raw + suffix, Path.Combine(input,
+                        (error == "extra duplicate" ? "12.json" : "1.json") + suffix), true);
+                }
+                break;
+            case "missing check": File.Delete(raw + ".check.json"); break;
+            case "damaged log": File.AppendAllText(raw + ".log", "x"); break;
+            case "damaged export": File.AppendAllText(raw, " "); break;
+            case "orphan": File.Copy(raw + ".check.json", raw + ".extra.check.json"); break;
+            case "P0": File.WriteAllText(raw + "l", "{}"); break;
+        }
+        var ex = Assert.Throws<InvalidDataException>(() => Archive.Matrix(input, temp.FullName));
+        if (error.Contains("duplicate")) Assert.Contains("Doppeltes Paar", ex.Message);
+        if (error == "missing") Assert.Contains("16x16x16 Sparse bool IsSet", ex.Message);
+        Assert.Equal(input, Assert.Single(temp.GetDirectories()).FullName);
+    }
 }

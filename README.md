@@ -1,8 +1,9 @@
 # VoxelBench
 
 Die .NET-10-CLI importiert pro Aufruf entweder eine vollständige JSONL-Datei des
-VoxelNexus-Runners für Full/Flex-Konvertierungen (#414) oder ein geprüftes
-[BenchmarkDotNet-Paar](#chunk-vergleich) für BinaryChunk und FullChunk&lt;bool&gt;.
+VoxelNexus-Runners für Full/Flex-Konvertierungen (#414), ein geprüftes
+[BenchmarkDotNet-Paar](#chunk-vergleich) oder die [vollständige Matrix](#vollständige-matrix)
+für BinaryChunk und FullChunk&lt;bool&gt;.
 Ein Smoke-Lauf prüft die Messkette.
 Er erlaubt keine Aussage zur Release-Performance.
 
@@ -128,3 +129,42 @@ Der Import prüft Median, Stichproben-Standardabweichung und Anzahl anhand von
 `Nanoseconds / Operations` der Zeilen mit `Workload/Result`. Die Zeit gilt in ns
 je Aufruf, die Allokation in Bytes je Aufruf. Kurze Iterationen können stark
 streuen. Keine Hochrechnung auf andere Rechner oder Vermischung mit JSONL-Daten.
+
+### Vollständige Matrix
+
+Nach dem Release-Build im Repository-Stamm mit denselben Voraussetzungen wie
+beim Einzelpaar ausführen. Auf dem Messrechner währenddessen keine weiteren
+Benchmarks starten.
+
+```bash
+set -euo pipefail
+log=$(mktemp)
+bash tools/run-chunk-pair.sh /pfad/zu/VoxelNexus --matrix 2>&1 | tee "$log"
+matrix=$(tail -1 "$log")
+importlog=$(mktemp)
+dotnet run -c Release --no-build --project src -- matrix "$matrix" | tee "$importlog"
+# Optional mit Python 3.11 oder neuer
+python3 tests/verify-matrix.py "$matrix" "$(tail -1 "$importlog")"
+```
+
+Der Runner misst nacheinander 8³ und 16³, jeweils Sparse und Checkerboard,
+jeweils IsSet, CountSetBits und CountClearBits. Alle zwölf Paare stammen aus
+derselben isolierten Quellkopie. Der Runner prüft auch die Koordinatenfolge.
+Seine letzte Zeile nennt das Eingabeverzeichnis für `matrix`. Darin liegen
+pro Paar der Full-Export `*.json`, der Prüfbeleg `*.json.check.json` mit
+gemeinsamer Lauf-ID und SHA-256 für Export und Log sowie das Log `*.json.log`.
+
+Der Import prüft die zwölf Kombinationen unabhängig von Dateinamen und
+Reihenfolge. Er vergleicht zusätzlich die Rückgaben mit den Sollwerten des
+festen Quellstands, den Laufkontext und die Zeitintervalle. Bei Lücken,
+Duplikaten, Fehlern oder gemischten Läufen endet er mit Code 1 ohne Wertung.
+Der ursprüngliche Messordner bleibt zur Fehlersuche erhalten.
+
+Nur ein vollständiger Lauf erhält `artifacts/matrices/<ID>/report.txt`
+und bytegleiche Belege in `raw/`. Dieses Unterverzeichnis lässt sich erneut
+importieren. Die Berichte zeigen Warnungen aus den Logs und die Abdeckung
+der Lesezugriffe. Zeit und Allokation gelten je 1.024 Abfragen bzw. je
+ganzem Chunk. Fehlende Allokationswerte erscheinen als k.A. Auch eine
+vollständige ShortRun-Matrix dient nur zur Diagnose auf diesem Rechner.
+Das optionale Python-Skript prüft die Kopien, die zeitliche Reihenfolge und
+die Rückgaben und rechnet die Statistik aus den Rohzeiten unabhängig nach.

@@ -18,11 +18,13 @@ internal static class ChunkReport
 
     private record Check(string Revision, DateTimeOffset StartedUtc, DateTimeOffset FinishedUtc,
         string SizeLabel, string Pattern, string Operation, int CellsChecked, int QueriesChecked,
-        int Binary, int Full, string Sha256)
+        int Binary, int Full, string Sha256, Guid? RunId = null, string? LogSha256 = null)
     {
         public bool Access => Operation == "IsSet";
+        public string Key => $"{SizeLabel} {Pattern} bool {Operation}";
     }
 
+    private record Result(Export Export, Check Check, Row Binary, Row Full, string Job);
     private record Export(string Title, Host HostEnvironmentInfo, Row[] Benchmarks);
     private record Host(string BenchmarkDotNetVersion, string OsVersion, string ProcessorName,
         string RuntimeVersion, string Architecture, string Configuration, string DotNetCliVersion);
@@ -38,7 +40,91 @@ internal static class ChunkReport
         return JsonSerializer.Deserialize<T>(stream, Options) ?? throw new InvalidDataException("Leere JSON-Daten.");
     }
 
-    public static string Read(string raw, string hash)
+    public static string Read(string raw, string hash) => Render(Validate(raw, hash));
+
+    public static string Matrix(string directory)
+    {
+        var files = Directory.GetFiles(directory);
+        var pairs = new Dictionary<string, (Result Result, string File)>();
+        foreach (var raw in files.Where(p => p.EndsWith(".json", StringComparison.Ordinal)
+            && !p.EndsWith(".check.json", StringComparison.Ordinal)))
+        {
+            try
+            {
+                var result = Validate(raw, Archive.Hash(raw));
+                var check = result.Check;
+                if (!pairs.TryAdd(check.Key, (result, raw)))
+                    throw new InvalidDataException($"Doppeltes Paar: {check.Key}.");
+                if (check.RunId is null || check.RunId == Guid.Empty || check.LogSha256 != Archive.Hash(raw + ".log"))
+                    throw new InvalidDataException("Lauf-ID oder Lognachweis fehlt oder stimmt nicht überein.");
+                if (check.Full != Expected(check))
+                    throw new InvalidDataException($"Unerwartete Rückgabe für {check.Key}.");
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException)
+            {
+                throw new InvalidDataException($"{Path.GetFileName(raw)}: {ex.Message} Keine Wertung.", ex);
+            }
+        }
+
+        var missing = Cases().Except(pairs.Keys).ToArray();
+        if (missing.Length > 0)
+            throw new InvalidDataException($"Fehlende Paare: {string.Join(", ", missing)}. Keine Wertung.");
+        if (files.Length != 3 * pairs.Count)
+            throw new InvalidDataException("Überzählige Prüfbelege oder Logs. Keine Wertung.");
+
+        var first = pairs.Values.First().Result;
+        DateTimeOffset previousEnd = default;
+        foreach (var (result, _) in pairs.Values.OrderBy(p => p.Result.Check.StartedUtc))
+        {
+            if (result.Check.RunId != first.Check.RunId || result.Export.HostEnvironmentInfo != first.Export.HostEnvironmentInfo ||
+                result.Job != first.Job || result.Binary.HardwareIntrinsics != first.Binary.HardwareIntrinsics ||
+                result.Check.StartedUtc < previousEnd || result.Check.StartedUtc == result.Check.FinishedUtc)
+                throw new InvalidDataException($"{result.Check.Key}: gemischter Laufkontext oder Zeitüberschneidung. Keine Wertung.");
+            previousEnd = result.Check.FinishedUtc;
+        }
+
+        var text = new StringBuilder();
+        text.AppendLine($"Matrix {first.Check.RunId:N} | 12/12 gültige Paare | vollständig");
+        text.AppendLine("Diagnose (ShortRun) auf diesem Rechner. Keine allgemeine Leistungsaussage.");
+        foreach (var key in Cases())
+        {
+            var (result, raw) = pairs[key];
+            text.AppendLine();
+            text.AppendLine($"Rohdaten: raw/{Path.GetFileName(raw)} (+ .check.json und .log)");
+            text.Append(Render(result, single: false));
+            text.AppendLine("Warnungen: " + string.Join(" | ", Warnings(raw + ".log").Distinct().DefaultIfEmpty("keine erkannt")));
+        }
+        return text.ToString();
+    }
+
+    // Independent reference values for the pinned offset-0 patterns and coordinate order.
+    private static int Expected(Check check)
+    {
+        bool sparse = check.Pattern == "Sparse";
+        if (check.Access) return sparse ? 54 : 512;
+        int set = sparse ? (check.CellsChecked == 512 ? 27 : 215) : check.CellsChecked / 2;
+        return check.Operation == "CountSetBits" ? set : check.CellsChecked - set;
+    }
+
+    private static IEnumerable<string> Cases() =>
+        from size in Sizes from pattern in Patterns from operation in Operations
+        select $"{size} {pattern} bool {operation}";
+
+    private static IEnumerable<string> Warnings(string log)
+    {
+        bool warnings = false;
+        foreach (var line in File.ReadLines(log))
+        {
+            if (line.StartsWith("// * ", StringComparison.Ordinal))
+                warnings = line == "// * Warnings *";
+            else if ((warnings && !string.IsNullOrWhiteSpace(line)) ||
+                line.StartsWith("// Failed", StringComparison.Ordinal) ||
+                line.Contains("warning", StringComparison.OrdinalIgnoreCase))
+                yield return line.Trim();
+        }
+    }
+
+    private static Result Validate(string raw, string hash)
     {
         var check = Load<Check>(raw + ".check.json");
         ValidateCheck(check, hash);
@@ -47,7 +133,7 @@ internal static class ChunkReport
         if (host.BenchmarkDotNetVersion != "0.15.6" || host.Configuration != "RELEASE")
             throw new InvalidDataException("Unbekannte BenchmarkDotNet-Version oder Konfiguration.");
         var (binary, full, job) = Match(export.Benchmarks, check);
-        return Render(export, check, binary, full, job);
+        return new Result(export, check, binary, full, job);
     }
 
     private static void ValidateCheck(Check check, string hash)
@@ -97,8 +183,9 @@ internal static class ChunkReport
         return (Get(binary), Get(full), job!);
     }
 
-    private static string Render(Export export, Check check, Row binary, Row full, string job)
+    private static string Render(Result result, bool single = true)
     {
+        var (export, check, binary, full, job) = result;
         var host = export.HostEnvironmentInfo;
         var text = new StringBuilder();
         text.AppendLine($"BenchmarkDotNet {host.BenchmarkDotNetVersion} | JSON SHA256 {check.Sha256}");
@@ -107,14 +194,15 @@ internal static class ChunkReport
         text.AppendLine($"{host.OsVersion} | {host.ProcessorName} {host.Architecture} | {host.RuntimeVersion} | SDK {host.DotNetCliVersion}");
         text.AppendLine($"{binary.Type} | {job}");
         text.AppendLine($"Geprüft: {check.CellsChecked} Zellen, {check.QueriesChecked} Abfragen, beide Rückgaben = {check.Full}.");
-        text.AppendLine("Kurzer Probelauf auf diesem Rechner. Keine allgemeine Leistungsaussage.");
+        if (single) text.AppendLine("Kurzer Probelauf auf diesem Rechner. Keine allgemeine Leistungsaussage.");
+        if (check.Access)
+            text.AppendLine(check.CellsChecked == 512
+                ? "IsSet: 512/512 Zellen (100 %), je zweimal."
+                : "IsSet: 1024/4096 Zellen (25 %), erstes Viertel (z=0–3).");
         string unit = check.Access ? "1024 Abfragen" : "Chunk";
-        foreach (var size in Sizes)
-        foreach (var pattern in Patterns)
-        foreach (var operation in Operations)
+        foreach (var key in single ? Cases() : new[] { check.Key })
         {
-            string key = $"{size} {pattern} bool {operation}";
-            if (size != check.SizeLabel || pattern != check.Pattern || operation != check.Operation)
+            if (key != check.Key)
             {
                 text.AppendLine($"{key} | Lücke: in diesem Lauf nicht gemessen");
                 continue;
