@@ -33,7 +33,7 @@ namespace VoxelBench
             public List<Row> Cases = new List<Row>();
         }
 
-        private sealed class State
+        internal sealed class State
         {
             public readonly bool[] Cells;
             public readonly ulong[] Words;
@@ -169,10 +169,17 @@ namespace VoxelBench
                     Backend = "Mono"
 #endif
                 };
-                if (report.Burst || report.Development || report.Backend != Environment.GetEnvironmentVariable("VB_BACKEND"))
+                string mode = Environment.GetEnvironmentVariable("VB_NATIVE");
+                bool native = mode == "on" || mode == "off";
+                if (report.Burst != (mode == "on") || report.Development || report.Backend != Environment.GetEnvironmentVariable("VB_BACKEND"))
                     throw new InvalidOperationException("Unexpected player configuration");
-                Execute(report, Environment.GetEnvironmentVariable("VB_DATA_ROOT"));
-                File.WriteAllText(Path.Combine(output, "player.json"), JsonUtility.ToJson(report, true));
+                string root = Environment.GetEnvironmentVariable("VB_DATA_ROOT");
+                object result = report;
+                if (native)
+                    result = NativeSmoke.Execute(root, id, report.Backend, report.Burst);
+                else
+                    Execute(report, root);
+                File.WriteAllText(Path.Combine(output, "player.json"), JsonUtility.ToJson(result, true));
                 code = 0;
             }
             catch (Exception ex)

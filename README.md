@@ -264,6 +264,63 @@ und Start ist jeweils eine Momentaufnahme.
   Kernstichprobe muss positiv sein. Bei nur wenigen Takten pro Stichprobe
   prägt die Auflösung das Ergebnis stark.
 
+## Native Unity-Player mit und ohne Burst (P11)
+
+Voraussetzungen und Lastregeln wie beim [P10-Player](#unity-player-mit-mono-und-il2cpp).
+Im Repository-Stamm jeweils **einen** Befehl ausführen und das Ende abwarten.
+Für IL2CPP die gesamte Folge mit IL2CPP und der passenden P10-Datei wiederholen.
+Der P10-Export kann aus dem vorherigen Abschnitt oder aus #1087 stammen.
+Für eine Fortsetzung nach Lastpause dasselbe Backend und denselben
+`--native`-Modus mit `--resume <RunId>` verwenden.
+
+```bash
+python3 -B tools/run-player.py Mono --native off
+python3 -B tools/run-player.py Mono --native on
+python3 -B tools/native_report.py artifacts/Mono.json --create /pfad/P10/smoke.json /pfad/off/smoke.json /pfad/on/smoke.json
+python3 -B tools/native_report.py artifacts/Mono.json
+python3 -B tests/verify-native.py artifacts/Mono.json
+```
+
+Der Starter liefert jeweils den genauen Pfad zu `smoke.json`. Die Auswertung
+legt die drei Exporte als P10, Off und On in einer neuen Datei zusammen.
+Zum erneuten Lesen genügt der vierte Befehl mit dem vorhandenen Dateipfad.
+Nur vertrauenswürdige Exporte verwenden. Die Konsistenzprüfung kann keine
+nachträglich vollständig gefälschten Laufdaten erkennen. Fehler ergeben
+Exitcode 1. Das letzte Skript testet zusätzlich absichtlich beschädigte Kopien.
+
+Je Backend müssen 12 Fälle × zwei Ansichten × zwei Modi vorliegen.
+P10 dient separat als C#-Referenz. Nur Off und On desselben Layouts bei
+gleichem Backend, Quellstand und gleicher Umgebung gegenüberstellen.
+Es handelt sich um kurze Funktionskontrollen ohne Leistungswertung.
+
+* NativeFullChunk liest ein Byte (0 oder 1) je Zelle. NativeBinaryChunk
+  liest 64 Zellen je ulong, niedrigstes Bit zuerst. Die native Kopie gehört
+  ausschließlich NativeChunks, einschließlich der XYZ-Abfragen. Die Ansichten
+  gelten nur während des synchronen Zugriffs. Der Lauf gibt alle Puffer auch
+  bei einem Fehler wieder frei. Die EditMode-Tests prüfen zusätzlich Teilwörter,
+  ungültige Daten, Lebensdauer und GC.Alloc nach dem Aufwärmen.
+* Das Profil `unity-native-smoke-v1` übernimmt die P10-Stichproben und Einheiten.
+  ValidationTicks umfasst die B01-Prüfung. PreparationTicks misst das Einlesen
+  der vier Zustände aus den geprüften Bytes in die P10-Arrays. CopyTicks umfasst
+  Eingabeprüfung, Reservierung und Kopie der Belegungen und Abfragen in nativen
+  Speicher. Beide Phasen gelten zusammen für alle Fälle. SampleTicks misst den
+  seriellen Aufruf einschließlich Ansichten, Rückgabe und Ausführungssignal.
+  Erst nach Kontrolle aller Zellen, Einzelantworten und Operationen wird gemessen.
+* Mit Burst muss die arm64-Bibliothek im Player vorliegen. BuildLogSha256 und
+  BurstLibrarySha256 verweisen auf die lokalen Buildbelege. Der Kerneinstieg
+  setzt bei jedem Aufruf ein Signal, das eine mit BurstDiscard markierte
+  Methode außerhalb von Burst überschreibt. Erwartet werden WithBurst im
+  An-Lauf und WithoutBurst im Aus-Lauf. VerifiedCalls zählt pro Ergebnis eine
+  Vorprüfung, drei Aufwärmaufrufe und 80 gemessene Rückgaben. Abweichungen
+  verhindern den Export. Die Auswertung lehnt fehlende oder widersprüchliche
+  Nachweise ab.
+* ThreadAllocatedBytes bezieht sich auf alle fünf Stichproben samt Kontrolle.
+  −1 bedeutet, dass der Thread-Zähler fehlt oder die Kontrollallokation von
+  65.536 Bytes nicht erkannt hat. IL2CPP stellt diesen Zähler hier nicht bereit.
+  HeapDeltaBytes zeigt die Änderung des gesamten verwalteten Heaps und
+  HeapControlBytes den Ausschlag beim Kontrollobjekt. Eine Differenz von null
+  belegt keine Allokationsfreiheit. Die Editorprüfung ergänzt diesen Befund.
+
 ## Offline-Bericht
 
 Nach dem Release-Build und den gewünschten Importen im Repository-Stamm ausführen.

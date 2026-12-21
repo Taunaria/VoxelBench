@@ -16,8 +16,9 @@ namespace VoxelBench.Editor
         {
             string output = Environment.GetEnvironmentVariable("VB_OUTPUT");
             string backend = Environment.GetEnvironmentVariable("VB_BACKEND");
+            bool burst = Environment.GetEnvironmentVariable("VB_NATIVE") == "on";
             if (!Application.isBatchMode || Application.unityVersion != "6000.3.21f1" ||
-                !Environment.GetCommandLineArgs().Contains("--burst-disable-compilation") ||
+                Environment.GetCommandLineArgs().Contains("--burst-disable-compilation") == burst ||
                 Application.dataPath != Path.Combine(output, "project/Assets"))
                 throw new InvalidOperationException("Use tools/run-player.py");
 
