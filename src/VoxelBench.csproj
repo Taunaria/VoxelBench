@@ -6,6 +6,8 @@
     <Compile Include="../experiments/adaptive/A1.cs" Link="Adaptive/A1.cs" />
     <Compile Include="../experiments/adaptive/A2.cs" Link="Adaptive/A2.cs" />
     <Compile Include="../experiments/adaptive/A3.cs" Link="Adaptive/A3.cs" />
+    <Compile Include="../experiments/adaptive/A4.cs" Link="Adaptive/A4.cs" />
+    <Compile Include="../experiments/adaptive/Conversion/Trace.cs" Link="Adaptive/Trace.cs" />
     <EmbeddedResource Include="Report.html" />
     <InternalsVisibleTo Include="VoxelBench.Tests" />
   </ItemGroup>

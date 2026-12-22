@@ -238,7 +238,8 @@ function section(run,rows){
   const preferred=choices.find(name=>name.startsWith("Gehalten")&&name.endsWith("B/Chunk"));
   if(preferred) selector.value=preferred;
   add(block,"p",run.Hardware+" · "+run.Runtime+" · Revision "+run.Revision.slice(0,10),"muted");
-  const hints={A3:"Alternative / Full · unter 1 braucht die Alternative weniger Speicher. Keine Umschaltschwelle.",
+  const hints={A4:"Gleiche Zugriffsfolge je Richtung · Hin und zurück enthält die Belegungsprüfung. Smoke liefert keine Wechselgrenze.",
+    A3:"Alternative / Full · unter 1 braucht die Alternative weniger Speicher. Keine Umschaltschwelle.",
     P0:"Full/Flex · Diagnose ohne Leistungswertung",P1:"Nur ein Paar gemessen · elf Lücken",
     P3:"Kurze Diagnose · keine Leistungsrangfolge",P5:"Fünf Reihen · gehaltene Bytes geschätzt · Aufbau und Zugriffe separat",
     P4:run.Profile.endsWith("Pilot")?"Kalibrierung · keine Leistungswertung":"Drei Startmediane je Methode · Ausschlüsse beachten"};

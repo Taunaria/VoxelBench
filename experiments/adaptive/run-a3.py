@@ -1,4 +1,4 @@
-"""Serial A3 measurements on macOS. Run only on an idle machine after the CLI Release build."""
+"""Serial A3 memory or A4 conversion measurements on macOS. Run only on an idle machine after the CLI Release build."""
 import argparse
 import base64
 from datetime import datetime, timezone
@@ -26,7 +26,7 @@ def utc():
     return datetime.now(timezone.utc).isoformat()
 
 
-def build(repository, work):
+def build(repository, work, conversion):
     nexus = work / "nexus"
     nexus.mkdir()
     with tempfile.TemporaryFile() as archive:
@@ -38,8 +38,13 @@ def build(repository, work):
     probe = work / "Memory"
     probe.mkdir()
     digest = sha256(Path(__file__).read_bytes())
-    for name in ("Probe.csproj", "Program.cs"):
-        digest.update(Path(shutil.copy(HERE / "Memory" / name, probe)).read_bytes())
+    files = [HERE / "Memory/Probe.csproj"]
+    if conversion:
+        files.extend([HERE / "Conversion/Trace.cs", HERE / "Conversion/Program.cs"])
+    else:
+        files.append(HERE / "Memory/Program.cs")
+    for path in files:
+        digest.update(Path(shutil.copy(path, probe)).read_bytes())
     subprocess.run(["dotnet", "build", probe, "-c", "Release", "-m:1"], cwd=work, check=True)
     return probe / "bin/Release/net10.0/Probe.dll", digest.hexdigest()
 
@@ -55,16 +60,20 @@ def pairs(manifest, benchmark):
         yield 8, layout["Materials"], ("FullUInt32", "Flex")
 
 
-def measure(dll, folder, edge, data, variant):
+def measure(dll, folder, edge, data, variant, workload=None):
     start = utc()
     args = ["/usr/bin/time", "-l", "dotnet", dll, str(edge), variant, folder / data["Path"], data["Sha256"]]
+    if workload:
+        args.append(workload)
     result = subprocess.run(args, cwd=dll.parent, text=True, capture_output=True, timeout=120,
                             env={**os.environ, "LC_ALL": "C", "DOTNET_TieredCompilation": "0"})
     if result.returncode:
         raise RuntimeError(f"{data['Path']} / {variant}: {result.stderr}")
     peak = re.search(r"(\d+)\s+maximum resident set size", result.stderr)
     probe = json.loads(result.stdout)
-    if (probe["Edge"], probe["Variant"], probe["InputSha256"]) != (edge, variant, data["Sha256"]):
+    if workload and probe["Workload"] != workload:
+        raise ValueError("Unexpected workload")
+    if (probe["Edge"], probe["Source" if workload else "Variant"], probe["InputSha256"]) != (edge, variant, data["Sha256"]):
         raise ValueError("Unexpected measurement")
     return dict(Input=data["Path"], StartedUtc=start, EndedUtc=utc(), Probe=probe,
                 PeakRssBytes=int(peak[1]) if peak else None)
@@ -76,7 +85,11 @@ def main():
     parser.add_argument("a1")
     parser.add_argument("a2")
     parser.add_argument("--benchmark", action="store_true", help="full matrix, exclusive window required")
+    parser.add_argument("--conversion", action="store_true", help="A4 paired conversion and access costs")
+    parser.add_argument("--budget", type=int, help="A4 maximum process RSS in bytes")
     args = parser.parse_args()
+    if args.budget is not None and (not args.conversion or not 0 < args.budget < 2**63):
+        parser.error("--budget requires --conversion and a positive Int64")
     if platform.system() != "Darwin":
         parser.error("Requires macOS /usr/bin/time -l and sysctl.")
     cli = ROOT / "artifacts/bin/VoxelBench/release/VoxelBench.dll"
@@ -86,25 +99,31 @@ def main():
     if sha256(manifest).hexdigest() != check["ManifestSha256"]:
         raise ValueError("A2 manifest changed after verification")
     cases = list(pairs(json.loads(manifest), args.benchmark))
-    work = Path(tempfile.mkdtemp(prefix="vbh-a3-")).resolve()
+    phase = "a4" if args.conversion else "a3"
+    work = Path(tempfile.mkdtemp(prefix=f"vbh-{phase}-")).resolve()
     print(f"Workspace: {work}", flush=True)
-    dll, digest = build(args.repository.resolve(), work)
+    dll, digest = build(args.repository.resolve(), work, args.conversion)
+    if args.conversion:
+        subprocess.run(["dotnet", dll, "check"], cwd=work, check=True)
     run = str(uuid4())
-    context = dict(Profile="a3-benchmark-v1" if args.benchmark else "a3-smoke-v1",
+    context = dict(Profile=phase + ("-benchmark-v1" if args.benchmark else "-smoke-v1"),
                    RunId=run, StartedUtc=utc(), Revision=REVISION, BenchHead=output("git", "rev-parse", "HEAD"),
                    RunnerSha256=digest, OS=platform.platform(), CPU=output("sysctl", "-n", "machdep.cpu.brand_string"),
                    Architecture=platform.machine(), RamBytes=int(output("sysctl", "-n", "hw.memsize")),
                    Configuration="Release", TieredCompilation=False)
-    raw = work / "a3.jsonl"
+    raw = work / f"{phase}.jsonl"
     with raw.open("x", encoding="utf-8") as file:
         header = dict(Context=context, Manifest=base64.b64encode(manifest).decode(), Load=output("uptime"))
+        if args.conversion:
+            header["RssBudgetBytes"] = args.budget
         print(json.dumps(header), file=file, flush=True)
-        for series in range(1, 6):
+        workloads = ("Read", "Write", "Mixed") if args.conversion else (None,) * 5
+        for series, workload in enumerate(workloads, 1):
             for edge, data, variants in cases:
                 for variant in variants if series % 2 else reversed(variants):
-                    row = measure(dll, path.parent, edge, data, variant)
+                    row = measure(dll, path.parent, edge, data, variant, workload)
                     print(json.dumps(dict(row, Series=series, RunId=run)), file=file, flush=True)
-            print(f"Series {series}/5, {len(cases)} pairs", flush=True)
+            print(f"Series {series}/{len(workloads)}, {len(cases)} pairs", flush=True)
         print(json.dumps(dict(RunId=run, EndedUtc=utc())), file=file)
     print(raw)
 

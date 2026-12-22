@@ -364,6 +364,104 @@ Ein Strich kennzeichnet eine Lücke, eine gemessene Null bleibt sichtbar.
   Benchmark-Läufe für benachbarte Istbelegungen desselben Musters bei
   gleicher Kante und Materialregel. A3 wählt kein Format automatisch.
 
+## Wechselkosten A4
+
+Wie viele Zugriffe muss der neue Chunk schneller beantworten, bis der
+Umbau bezahlt ist? A4 vergleicht dieselben 1.024 Zugriffe auf dem
+Ausgangsformat und nach einem Wechsel. Der Rückweg übernimmt auch die
+gerade geschriebenen Werte. Der Kurzlauf prüft die Messkette. Er liefert
+keine Wechselgrenze.
+
+### Ausführen und nachprüfen
+
+Wie bei [A3](#speichervergleich-a3) zuerst Last und laufende Spiele prüfen.
+Nur auf einem freien Mac seriell ausführen. Nach Release-Build und
+Erzeugung von A1 `basis` und A2 `struktur` im Projektstamm mit Bash starten.
+
+```bash
+set -euo pipefail
+log=$(mktemp)
+python3 -B experiments/adaptive/run-a3.py /pfad/zu/VoxelNexus basis struktur --conversion | tee "$log"
+cli=artifacts/bin/VoxelBench/release/VoxelBench.dll
+result=$(mktemp)
+dotnet "$cli" a4 "$(tail -1 "$log")" | tee "$result"
+archive=$(dirname "$(tail -1 "$result")")
+python3 -B tests/verify-a4.py "$archive"
+dotnet "$cli" report artifacts artifacts/VoxelBench.html
+```
+
+Der gemeinsame Starter prüft B01, A1 und A2, baut die Probe aus einem
+temporären Archiv des fixierten VoxelNexus-Stands und prüft Materialwerte,
+63/64/65 Bits und Abbruch während der Kopie. Ohne `--conversion` läuft A3.
+Mit `--conversion` entstehen 16 A3-Paare bei 8³ × zwei Richtungen × drei
+Folgen, jeweils in einem eigenen Prozess. Nur bei gesondertem Auftrag
+im exklusiven Zeitfenster zusätzlich `--benchmark` für alle 236 Paare
+verwenden. Der Python-Abgleich ist für Smoke ausgelegt.
+
+Im Offline-Bericht **A4 · Smoke** wählen, nach **uint32** und **50 % · Mixed**
+filtern. Für jedes Muster müssen FullUInt32 → Flex und Flex → FullUInt32
+erscheinen. Unter Details sind je 768 Lese- und 256 Schreibzugriffe sowie
+der Hinweis auf die fehlende Schwelle zu erwarten. Bei **bool** darf nur
+der Wechsel zwischen FullBool und Binary erscheinen. Die Messgröße
+**Hin und zurück** umfasst Belegungsprüfung, Umbau, Folge und Rückweg.
+**Ohne Wechsel** umfasst ausschließlich die Folge. Die Zeitwerte lassen
+sich je Richtung vergleichen. Sie belegen keinen Vorteil für ein Spiel.
+
+### Vergleich und Grenzen
+
+* Der Quellzustand stammt jeweils frisch aus A2. Die Eingabe wird anhand
+  von SHA-256 und allen Zellen geprüft. Masken werden per Indexer kopiert.
+  Materialien nutzen ToFlex und ToFull. Ein dichtes Referenzfeld liefert
+  für jeden Lesezugriff die erwartete Antwort. Nach dem Wechsel, den
+  Zugriffen und dem Rückweg wird jede Zelle verglichen. Ein Fehler oder
+  Abbruch verhindert die Veröffentlichung des Archivs.
+* Read liest, Write schreibt, Mixed schreibt ab Index 0 jeden vierten
+  Zugriff. Pro Schritt gilt für den Zustand ab Seed 1095
+  `s = (1664525 × s + 1013904223) mod 2³²`. Der Zellindex ist
+  `floor(s × Zellzahl / 2³²)` mit x zuerst. Ab Bit 8 dienen ein Bit für
+  Masken oder zwei Bits für Materialwerte, wobei 3 für 0xffffffff steht.
+  Der Folgenhash umfasst pro Schritt Index, Schreibflag und Wert als
+  UInt32 LE, Byte und UInt32 LE. Für Lesen ist das Wertfeld null.
+* Zwei Aufwärmpaare und sechs Messpaare wechseln die Reihenfolge der beiden
+  Wege. Die Belegungsprüfung zählt alle Werte ungleich null. Jeder Abschnitt
+  erfasst Zeit und Allokationen des aktuellen Threads. Vorbereitete Daten,
+  Ergebnisprüfung und separate Heap-Messung liegen außerhalb der Zeitfenster.
+  Summen entstehen pro Messpaar vor Median und Stichprobenstandardabweichung.
+* Der separate Speicherdurchlauf misst nach vollständiger GC den Zuwachs
+  gegenüber leeren Haltern pro Instanz für Quelle, beide zusammen und Ziel.
+  Die gemeinsame Kennung zählt beim gleichzeitigen Halten nur einmal.
+  Der Rückweg beginnt mit dem nachgespielten Zielzustand. Ein Rest über
+  5 % des kleineren Einzelzuwachses oder unplausible Werte ergeben eine
+  Lücke. Die Momentaufnahme erfasst keine zwischenzeitlich freigegebenen
+  Puffer. Deshalb gibt PeakBoundBytes für jeden Weg eine geschätzte
+  Obergrenze an. Zum gemessenen Quellzuwachs kommt die größte einzelne
+  Allokationssumme des Umbaus aus den sechs Paaren hinzu, als wären
+  alle neuen Objekte gleichzeitig lebendig. Dies umfasst nur verwaltete
+  Objekte dieses Threads. Stapel und native Puffer bleiben außen vor.
+  Die absolute RSS-Spitze von `/usr/bin/time -l` umfasst beide
+  Wege, Start, Kontrolle und Messreihen. Optional prüft `--budget BYTES`
+  nur diese Prozessspitze. Ohne Budget oder RSS bleibt das Urteil offen.
+  Es gibt keine automatische Formatwahl.
+* Unter `artifacts/a4/<Import-ID>/` liegen a4.jsonl, summary.json und
+  report.txt. Die Tabelle enthält Kontext, Rohhash, Folgenhash, Zeit- und
+  Speicherwerte, Budgeturteil sowie OneWay und Roundtrip. Der Import
+  akzeptiert nur vollständige, geordnete Läufe. Der Offline-Bericht prüft
+  die Tabelle erneut. Nur eigene vertrauenswürdige Messdateien einlesen.
+
+### Rechenbeispiel mit fiktiven Zahlen
+
+Bei 12.000 ns für Analyse und Hinweg und einer Ersparnis von 12 − 9 = 3 ns
+je Zugriff herrscht nach 4.000 Zugriffen Gleichstand. Der erste Zeitgewinn
+liegt bei 4.001. Mit 9.000 ns Rückweg sind es 7.001. Allgemein gilt für
+Kosten C und eine positive Ersparnis D pro Zugriff `ceil(C/D)` bis zum
+Ausgleich und `floor(C/D)+1` bis zum ersten Vorteil. A4 verwendet das
+Verhältnis der gepaarten Summen. Nur im Benchmark für reine Lesefolgen
+mit durchgehend positiven Differenzen und höchstens 10 % Spannweite
+bezogen auf den jeweiligen Mittelwert von Kosten und Ersparnis wird die
+Schätzung ausgegeben. Diese Plausibilitätsregel ersetzt keine unabhängige
+Wiederholung. Nach Schreibzugriffen kann sich die Struktur ändern, daher
+zählt dort ausschließlich der Vergleich der tatsächlich gemessenen Folge.
+
 ## Unity-Selbsttest
 
 Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht
