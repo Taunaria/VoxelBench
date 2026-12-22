@@ -34,6 +34,75 @@ Der Runner liefert keinen Seed. Beim geprüften Quellhash wird der feste Hash-Se
 `0x4142026` für Random, Organic und Destroyed aus `ConversionData.Value` zugeordnet.
 Homogeneous verwendet keinen Seed.
 
+## M1 · Weltposition und Zelladresse
+
+Der Laborbefehl `m1` berechnet die folgende Grenztabelle. Nach dem Release-Build
+im Repository-Stamm ausführen. Die Ausgabe verwendet einen Dezimalpunkt.
+
+```bash
+dotnet run -c Release --no-build --project src -- m1
+dotnet test VoxelBench.slnx -c Release --no-build -m:1 --filter FullyQualifiedName~SpatialGridTests
+```
+
+Alle Achsen und Layer teilen den Ursprung (0, 0, 0). Ein feiner Schritt
+entspricht hier 0,5 m. Ein Chunk der Tabelle ist 16 Schritte breit (8 m).
+Die linke Grenze gehört zur Zelle, die rechte zur nächsten. So liegt
+−0,01 m im letzten Feld von Chunk −1, während 0 m das erste Feld von
+Chunk 0 trifft. Bei −8 m beginnt Chunk −1 genau mit Feld 0.
+
+| x (m) | Feinindex | Chunk | Lokal (0,5 m) | Zellursprung (2 m) in m |
+| ---: | ---: | ---: | ---: | ---: |
+| -8.01 | -17 | -2 | 15 | -10 |
+| -8.00 | -16 | -1 | 0 | -8 |
+| -7.99 | -16 | -1 | 0 | -8 |
+| -0.50 | -1 | -1 | 15 | -2 |
+| -0.01 | -1 | -1 | 15 | -2 |
+| 0.00 | 0 | 0 | 0 | 0 |
+| 0.49 | 0 | 0 | 0 | 0 |
+| 0.50 | 1 | 0 | 1 | 0 |
+| 1.99 | 3 | 0 | 3 | 0 |
+| 2.00 | 4 | 0 | 4 | 2 |
+| 7.99 | 15 | 0 | 15 | 6 |
+| 8.00 | 16 | 1 | 0 | 8 |
+| 8.01 | 16 | 1 | 0 | 8 |
+| -4611686018427387904.00 | -9223372036854775808 | -576460752303423488 | 0 | -4611686018427387904 |
+| 4611686018427387903.50 | 9223372036854775807 | 576460752303423487 | 15 | 4611686018427387902 |
+
+Die letzte Spalte verwendet vier Schritte pro Zelle. Die Rückrichtung liefert
+immer die kleinste Ecke der Zelle. Alle 64 feinen Adressen einer 2-m-Zelle
+haben daher denselben Rückgabewert. Beispiel für die drei Achsen in Metern
+mit Layer 2 und 8 m Chunkbreite je Achse
+
+- (−0,01 | 0,50 | 8) ergibt den Feinindex (−1 | 1 | 16).
+- Im Chunk (−1 | 0 | 1) liegt die lokale 2-m-Zelle (3 | 0 | 0).
+- Ihr Ursprung (−2 | 0 | 8) m ergibt beim erneuten Adressieren auf
+  Layer 2 dieselbe Adresse. Die Position innerhalb der Zelle geht verloren.
+
+### Vertrag der Laborreferenz
+
+`WorldPosition.ToFine()` rundet je Achse auf den nächstkleineren oder
+gleichen halben Meter ab. `SpatialGrid.Locate` zerlegt den Feinindex
+`f = q × C + r` mit Chunkindex `q`, Chunkbreite `C` in feinen Schritten und
+`0 ≤ r < C`. Bei negativem Rest sinkt der Quotient um eins und der Rest
+steigt um C. Für Schrittweite `s` ist der lokale Index `floor(r/s)`.
+`CellAddress.Origin` gibt `q × C + lokal × s` als Feinindex zurück,
+`WorldOrigin` die entsprechende Position in Metern.
+
+Raster, Layer, Chunkindex und lokale Zelle bilden gemeinsam den Schlüssel.
+Wie bei VoxelNexus `MasterChunk` am B01-Stand ist 0 die Basis und jede
+positive Layer-ID eine getrennte Ebene. Eine Platzierung gilt ab ihrem
+Offset bis ausschließlich Offset plus Größe. Ihre Priorität und die Kanäle
+von `Resolve` sind von der Adresse unabhängig. M1 übernimmt die Aufteilung
+von X und Z aus `LandscapeGridChunk` auch für Y, das dort begrenzt ist.
+
+Die Achslängen sind positive Vielfache von 1, 2, 4 oder 8 feinen Schritten
+je nach gewählter Zellbreite (0,5 / 1 / 2 / 4 m). Ungültige Raster, negative
+Layer und lokale Indizes außerhalb des Chunks lösen Argumentfehler aus.
+Weltpositionen verwenden `decimal` im Bereich [−2⁶², 2⁶²) m je Achse.
+Feinindizes sind vorzeichenbehaftete 64-Bit-Werte. Bei Bereichsüberschreitung
+meldet die Referenz eine `OverflowException`. M1 adressiert jeweils ein Raster.
+Die Maße gelten für dieses Experiment und legen keine Spielwelt fest.
+
 ## Referenz B01
 
 B01 enthält die Eingaben und Sollwerte der zwölf P3-Fälle für andere
