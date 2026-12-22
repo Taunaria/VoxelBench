@@ -132,7 +132,7 @@ namespace VoxelBench
             return Execute(ref input, op, packed ? 1 : 0, out path);
         }
 
-        private struct Input
+        internal struct Input
         {
             public NativeFullChunk Full;
             public NativeBinaryChunk Binary;
@@ -145,7 +145,11 @@ namespace VoxelBench
 
         // The marker and the result come from the same entry point, including during timing.
         [BurstCompile(CompileSynchronously = true)]
-        private static int Execute(ref Input input, Operation op, int packed, out Execution path)
+        private static int Execute(ref Input input, Operation op, int packed, out Execution path) =>
+            Kernel(ref input, op, packed, out path);
+
+        // No separate direct-call trampoline inside jobs. The marker tests the actual caller.
+        internal static int Kernel(ref Input input, Operation op, int packed, out Execution path)
         {
             path = Execution.WithBurst;
             MarkFallback(ref path);

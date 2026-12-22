@@ -321,6 +321,65 @@ Es handelt sich um kurze Funktionskontrollen ohne Leistungswertung.
   HeapControlBytes den Ausschlag beim Kontrollobjekt. Eine Differenz von null
   belegt keine Allokationsfreiheit. Die Editorprüfung ergänzt diesen Befund.
 
+## Burst direkt und mit Jobs (P12)
+
+Auf einem freien Mac gelten die [Voraussetzungen des Player-Tests](#unity-player-mit-mono-und-il2cpp).
+Im Repository-Stamm nacheinander ausführen. Für die Auswertung einer bereits
+vorhandenen Datei genügt der zweite Befehl mit ihrem Pfad.
+
+```bash
+python3 -B tools/run-player.py Mono --jobs smoke
+python3 -B tools/jobs_report.py /pfad/zur/smoke.json
+python3 -B tests/verify-jobs.py /pfad/zur/smoke.json
+```
+
+Der erste Befehl baut einen arm64-Release-Player mit Burst. Die letzte Zeile
+nennt den Export unter `artifacts/unity/<RunId>/`. Die Optionen `--jobs`
+und `--native` schließen sich aus. Auch bei `--resume` muss das Profil stimmen.
+Bei einem konkurrierenden Build oder Player den Lauf verschieben.
+Nur eigene oder vertrauenswürdige Exporte auswerten.
+
+Der kurze Standardfall für P12 ist **8³ Sparse CountSetBits**. Erwartet
+werden sechs Zeilen mit je 16 Chunks und 27 belegten Zellen pro Chunk.
+Für NativeFullChunk und NativeBinaryChunk werden dieselben Eingaben jeweils
+direkt in einer Burst-Schleife (Direct), als einzelner Job (Serial) und als
+paralleler Job (Parallel) gelesen. Parallel nutzt die Batchgröße 3. Sie gibt
+die Granularität der Verteilung vor. Aus ihr und der verfügbaren Workerzahl
+lässt sich die tatsächliche Auslastung einzelner Threads nicht ablesen.
+
+Für einen gezielten Entwicklungsvergleich ersetzt `--jobs development`
+den kurzen Fall durch die zwölf B01-Fälle mit 1, 16 und 256 Chunks.
+Bei einem Chunk gilt Batchgröße 1, sonst werden 1, 3 und 8 separat geprüft.
+Das ergibt 312 Zeilen über beide Layouts. Der Test von IsSet umfasst je
+Chunk 1.024 Abfragen in Originalreihenfolge. Beide Zählungen lesen den
+gesamten Chunk. Nur innerhalb derselben Operation, Daten, Größe, Anzahl,
+Darstellung und Player-Konfiguration vergleichen.
+
+* Alle drei Wege rufen denselben P11-Kern auf. Der Speicher je Chunk ist
+  getrennt. Nur die unveränderlichen Koordinaten werden gemeinsam gelesen.
+  Die Eingaben sind vor dem Start fertig. Jeder Index schreibt ausschließlich
+  in sein eigenes Feld. Vor dem Lesen, Wiederverwenden und Freigeben sind
+  alle Jobs abgeschlossen. Globale Worker-Einstellungen bleiben unverändert.
+* Der Player prüft B01 und alle Einzelantworten vorab. Jede Ausführung
+  kontrolliert außerhalb des Zeitfensters Index, Schreibzahl, Burst-Signal
+  und Ergebnis pro Chunk. Erst nach vollständiger Prüfung enthält
+  `Verified` die Chunkzahl und `Sum` die Summe aller Rückgaben.
+  Die EditMode-Tests mischen zusätzlich Sparse und Checkerboard.
+* Nach einer Vorprüfung und einem Aufwärmdurchgang folgen drei Stichproben
+  mit rotierender Startreihenfolge. `TotalTicks` umfasst die direkte Schleife
+  oder den Zeitraum von vor Schedule bis nach Complete. `ScheduleTicks`
+  und `CompleteTicks` zeigen die beiden Aufrufdauern, beim direkten Weg
+  jeweils −1 (nicht anwendbar). Complete kann neben Wartezeit auch Arbeit
+  enthalten. Die Gesamtzeit wird direkt gemessen. Keine Teilzeiten addieren.
+  B01-Prüfung und das Vorbereiten samt Kopieren bleiben separat.
+* `tools/jobs_report.py` berechnet die Mediane und die
+  Stichprobenstandardabweichung der Gesamtzeit aus Rohdaten. Bei N Chunks
+  und einer medianen Gesamtdauer T in Sekunden gelten T × 10⁹ / N ns pro
+  Chunk und N / T Chunks pro Sekunde. Bei höchstens einem Tick in einer
+  Stichprobe entfallen beide Angaben. Fehlerhafte Exporte liefern Exitcode 1.
+  Beide Profile dienen der Funktionsprüfung. Für eine Parallelisierungsschwelle
+  fehlen wiederholte Messungen in exklusiven Zeitfenstern.
+
 ## Offline-Bericht
 
 Nach dem Release-Build und den gewünschten Importen im Repository-Stamm ausführen.

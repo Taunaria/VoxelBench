@@ -87,7 +87,9 @@ def build_player(backend, folder, env):
                    Hardware=command("sysctl", "-n", "machdep.cpu.brand_string"),
                    OS=platform.platform(), StartedUtc=datetime.datetime.now(datetime.timezone.utc).isoformat())
     mode = env["VB_NATIVE"]
-    if mode:
+    if env["VB_JOBS"]:
+        context.update(Profile="unity-jobs-v1", NativeMode=mode, JobsProfile=env["VB_JOBS"])
+    elif mode:
         context.update(Profile="unity-native-smoke-v1", NativeMode=mode)
     context["LoadBeforeBuild"] = preflight(False)
     start = time.monotonic_ns()
@@ -105,10 +107,10 @@ def build_player(backend, folder, env):
     return context
 
 
-def run(backend, folder, resume, mode):
+def run(backend, folder, resume, mode, jobs):
     if platform.machine() != "arm64" or sys.platform != "darwin":
         raise RuntimeError("Requires native macOS arm64")
-    env = dict(os.environ, VB_BACKEND=backend, VB_NATIVE=mode, VB_RUN_ID=folder.name,
+    env = dict(os.environ, VB_BACKEND=backend, VB_NATIVE=mode, VB_JOBS=jobs, VB_RUN_ID=folder.name,
                VB_DATA_ROOT=str(ROOT), VB_OUTPUT=str(folder))
     app = folder / "VoxelBench.app"
     binary = app / "Contents/MacOS/VoxelBench"
@@ -118,7 +120,7 @@ def run(backend, folder, resume, mode):
             raise RuntimeError("Player already started, use a fresh build")
         saved = json.loads(record.read_text())
         context = saved["Context"]
-        if (context.get("NativeMode", "") != mode or
+        if (context.get("NativeMode", "") != mode or context.get("JobsProfile", "") != jobs or
                 context.get("BurstLibrarySha256") != burst_hash(app, mode) or
                 (mode and context["BuildLogSha256"] != sha(folder / "build.log")) or
                 saved["RunId"] != folder.name or saved["Backend"] != backend or
@@ -139,14 +141,20 @@ def run(backend, folder, resume, mode):
     raw = json.loads((folder / "player.json").read_text())
     if (ready.read_text() != folder.name or raw["RunId"] != folder.name or raw["Backend"] != backend
             or raw["Unity"] != VERSION or raw["Burst"] != (mode == "on")
-            or raw["Development"] or len(raw["Cases"]) != 24):
+            or raw["Development"] or raw.get("JobsProfile", "") != jobs):
         raise RuntimeError("Player result mismatch")
-    for row in raw["Cases"]:
-        values = [ticks * 1e9 / raw["TimerHz"] / row["CallsPerSample"] for ticks in row["SampleTicks"]]
-        row.update(MedianNs=statistics.median(values), SampleSdNs=statistics.stdev(values))
-    if mode:
-        from native_report import validate
-        validate({**context, **raw}, mode)
+    if jobs:
+        from jobs_report import validate
+        validate({**context, **raw})
+    else:
+        if len(raw["Cases"]) != 24:
+            raise RuntimeError("Incomplete matrix")
+        for row in raw["Cases"]:
+            values = [ticks * 1e9 / raw["TimerHz"] / row["CallsPerSample"] for ticks in row["SampleTicks"]]
+            row.update(MedianNs=statistics.median(values), SampleSdNs=statistics.stdev(values))
+        if mode:
+            from native_report import validate
+            validate({**context, **raw}, mode)
     export = folder / "smoke.json"
     export.write_text(json.dumps({**context, **raw}, indent=2, allow_nan=False) + "\n")
     print(export, flush=True)
@@ -155,7 +163,10 @@ def run(backend, folder, resume, mode):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", choices=["Mono", "IL2CPP"])
-    parser.add_argument("--native", choices=["off", "on"], default="",
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--jobs", choices=["smoke", "development"], default="",
+                          help="P12 Burst jobs, limited smoke case or explicit development matrix")
+    profiles.add_argument("--native", choices=["off", "on"], default="",
                         help="P11 native kernels with Burst off or on (default: managed P10)")
     parser.add_argument("--resume", type=uuid.UUID, help="RunId of an unstarted local build")
     args = parser.parse_args()
@@ -165,7 +176,7 @@ def main():
     print(f"Workspace: {folder}", flush=True)
     with (OUTPUT / "editor.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(args.backend, folder, args.resume, args.native)
+        run(args.backend, folder, args.resume, "on" if args.jobs else args.native, args.jobs)
 
 
 if __name__ == "__main__":

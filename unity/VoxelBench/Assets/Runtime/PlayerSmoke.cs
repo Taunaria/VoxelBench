@@ -175,7 +175,13 @@ namespace VoxelBench
                     throw new InvalidOperationException("Unexpected player configuration");
                 string root = Environment.GetEnvironmentVariable("VB_DATA_ROOT");
                 object result = report;
-                if (native)
+                string jobs = Environment.GetEnvironmentVariable("VB_JOBS");
+                if (!string.IsNullOrEmpty(jobs))
+                {
+                    if (!report.Burst) throw new InvalidOperationException("Jobs require Burst");
+                    result = JobSmoke.Execute(root, id, report.Backend, jobs);
+                }
+                else if (native)
                     result = NativeSmoke.Execute(root, id, report.Backend, report.Burst);
                 else
                     Execute(report, root);
