@@ -1,4 +1,4 @@
-"""Serial A3 memory or A4 conversion measurements on macOS. Run only on an idle machine after the CLI Release build."""
+"""Serial A3 memory, A4 conversion or A5 selection measurements on macOS. Run only on an idle machine after the CLI Release build."""
 import argparse
 import base64
 from datetime import datetime, timezone
@@ -60,11 +60,13 @@ def pairs(manifest, benchmark):
         yield 8, layout["Materials"], ("FullUInt32", "Flex")
 
 
-def measure(dll, folder, edge, data, variant, workload=None):
+def measure(dll, folder, edge, data, variant, workload=None, seed=None):
     start = utc()
     args = ["/usr/bin/time", "-l", "dotnet", dll, str(edge), variant, folder / data["Path"], data["Sha256"]]
     if workload:
         args.append(workload)
+    if seed is not None:
+        args.append(str(seed))
     result = subprocess.run(args, cwd=dll.parent, text=True, capture_output=True, timeout=120,
                             env={**os.environ, "LC_ALL": "C", "DOTNET_TieredCompilation": "0"})
     if result.returncode:
@@ -85,7 +87,9 @@ def main():
     parser.add_argument("a1")
     parser.add_argument("a2")
     parser.add_argument("--benchmark", action="store_true", help="full matrix, exclusive window required")
-    parser.add_argument("--conversion", action="store_true", help="A4 paired conversion and access costs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--selection", action="store_true", help="A5 disjoint patterns and trace seeds")
+    mode.add_argument("--conversion", action="store_true", help="A4 paired conversion and access costs")
     parser.add_argument("--budget", type=int, help="A4 maximum process RSS in bytes")
     args = parser.parse_args()
     if args.budget is not None and (not args.conversion or not 0 < args.budget < 2**63):
@@ -99,11 +103,23 @@ def main():
     if sha256(manifest).hexdigest() != check["ManifestSha256"]:
         raise ValueError("A2 manifest changed after verification")
     cases = list(pairs(json.loads(manifest), args.benchmark))
-    phase = "a4" if args.conversion else "a3"
+    seeds = {}
+    if args.selection:
+        # The CLI reconstructs and verifies this partition from the pinned A2 manifest.
+        doc = json.loads(manifest)
+        for case in [*doc["Cases"], doc["MaterialControl"]]:
+            if case["TargetPercent"] in (0, 100):
+                continue
+            for layout in case["Variants"]:
+                for key in ("Mask", "Materials"):
+                    seeds[layout[key]["Path"]] = 1095 if layout["Pattern"] in ("Compact", "Random") else 1096
+        cases = [row for row in cases if row[1]["Path"] in seeds]
+    conversion = args.conversion or args.selection
+    phase = "a5" if args.selection else "a4" if args.conversion else "a3"
     work = Path(tempfile.mkdtemp(prefix=f"vbh-{phase}-")).resolve()
     print(f"Workspace: {work}", flush=True)
-    dll, digest = build(args.repository.resolve(), work, args.conversion)
-    if args.conversion:
+    dll, digest = build(args.repository.resolve(), work, conversion)
+    if conversion:
         subprocess.run(["dotnet", dll, "check"], cwd=work, check=True)
     run = str(uuid4())
     context = dict(Profile=phase + ("-benchmark-v1" if args.benchmark else "-smoke-v1"),
@@ -114,14 +130,14 @@ def main():
     raw = work / f"{phase}.jsonl"
     with raw.open("x", encoding="utf-8") as file:
         header = dict(Context=context, Manifest=base64.b64encode(manifest).decode(), Load=output("uptime"))
-        if args.conversion:
+        if conversion:
             header["RssBudgetBytes"] = args.budget
         print(json.dumps(header), file=file, flush=True)
-        workloads = ("Read", "Write", "Mixed") if args.conversion else (None,) * 5
+        workloads = ("Read", "Write", "Mixed") if conversion else (None,) * 5
         for series, workload in enumerate(workloads, 1):
             for edge, data, variants in cases:
                 for variant in variants if series % 2 else reversed(variants):
-                    row = measure(dll, path.parent, edge, data, variant, workload)
+                    row = measure(dll, path.parent, edge, data, variant, workload, seeds.get(data["Path"]))
                     print(json.dumps(dict(row, Series=series, RunId=run)), file=file, flush=True)
             print(f"Series {series}/{len(workloads)}, {len(cases)} pairs", flush=True)
         print(json.dumps(dict(RunId=run, EndedUtc=utc())), file=file)

@@ -10,7 +10,10 @@ internal static class A4
     internal record Header(Context Context, byte[] Manifest, string Load, long? RssBudgetBytes);
     internal record Probe(int Edge, string Source, string Workload, string InputSha256, string TraceSha256,
         int ProcessId, string Runtime, bool ServerGC, long Frequency, int VerifiedCells, int Occupied,
-        long EmptyCallBytes, PairedSample[] Samples, Heap Forward, Heap Back);
+        long EmptyCallBytes, PairedSample[] Samples, Heap Forward, Heap Back)
+    {
+        public int? Changes { get; init; }
+    }
     internal record Trial(Guid RunId, int Series, string Input, DateTimeOffset StartedUtc,
         DateTimeOffset EndedUtc, long? PeakRssBytes, Probe Probe);
     internal record Payback(long? BreakEven, long? FirstGain, string? Gap);
@@ -72,7 +75,7 @@ internal static class A4
     internal static bool? Budget(long? peak, long? budget) =>
         peak.HasValue && budget.HasValue ? peak <= budget : null;
 
-    internal static Result Evaluate(A3.Case item, Trial trial, bool smoke, long? budget)
+    internal static Result Evaluate(A3.Case item, Trial trial, bool smoke, long? budget, uint seed = 1095)
     {
         var p = trial.Probe;
         int edge = item.Source.Edge, cells = edge * edge * edge;
@@ -83,7 +86,7 @@ internal static class A4
             p.Forward.Count != n || p.Back.Count != n || p.Samples.Length != 6 || trial.PeakRssBytes <= 0 ||
             trial.Series is < 1 or > 3 || p.Workload != Workloads[trial.Series - 1])
             throw new InvalidDataException("Ungültiger A4-Messbeleg.");
-        var steps = Trace.Create(cells, p.Workload, item.Input.Type == "bool", 1095);
+        var steps = Trace.Create(cells, p.Workload, item.Input.Type == "bool", seed);
         if (p.TraceSha256 != Trace.Hash(steps)) throw new InvalidDataException("Falsche Operationsfolge.");
         for (int i = 0; i < p.Samples.Length; i++)
         {
@@ -130,20 +133,25 @@ internal static class A4
 
     private static readonly string[] Workloads = ["Read", "Write", "Mixed"];
 
-    internal static Table Analyze(string path)
+    internal static Table Analyze(string path) => Read(path, null);
+
+    // Both experiments require the same complete, verified paired trials.
+    internal static Table Read(string path, Action<Trial, Result>? selection)
     {
+        string profile = selection == null ? "a4" : "a5";
         using var lines = File.ReadLines(path, new UTF8Encoding(false, true)).GetEnumerator();
         string Next() => lines.MoveNext() ? lines.Current : throw new InvalidDataException("Unvollständiger A4-Lauf.");
         var header = Parse<Header>(Next());
         var h = header.Context;
-        if (h.Profile is not ("a4-smoke-v1" or "a4-benchmark-v1") || h.RunId == Guid.Empty ||
+        if (h.Profile != profile + "-smoke-v1" && h.Profile != profile + "-benchmark-v1" || h.RunId == Guid.Empty ||
             h.Revision != B01.Revision || h.Configuration != "Release" || h.TieredCompilation ||
             h.BenchHead.Length != 40 || h.RunnerSha256.Length != 64 || !(h.BenchHead + h.RunnerSha256).All(Uri.IsHexDigit) ||
             h.RamBytes <= 0 || new[] { h.CPU, h.Architecture, h.OS, header.Load }.Any(string.IsNullOrWhiteSpace) ||
             h.StartedUtc == default || header.RssBudgetBytes <= 0)
             throw new InvalidDataException("Ungültiger A4-Laufkontext.");
-        bool smoke = h.Profile == "a4-smoke-v1";
-        var cases = A3.Cases(header.Manifest, smoke).ToArray();
+        bool smoke = h.Profile == profile + "-smoke-v1";
+        var cases = A3.Cases(header.Manifest, smoke)
+            .Where(item => selection == null || item.Source.TargetPercent is not (0 or 100)).ToArray();
         var results = new List<Result>();
         var processes = new HashSet<int>();
         var last = h.StartedUtc;
@@ -160,7 +168,19 @@ internal static class A4
                 p.Runtime != first.Runtime || p.ServerGC != first.ServerGC || p.Frequency != first.Frequency ||
                 !processes.Add(p.ProcessId))
                 throw new InvalidDataException("Fehlender, doppelter oder unpassender A4-Prozess.");
-            results.Add(Evaluate(item, trial, smoke, header.RssBudgetBytes));
+            uint seed = 1095;
+            if (selection != null)
+            {
+                var structure = item.Layout.Structure;
+                int changes = item.Input.Type == "bool" ? structure.MaskChanges.Total : structure.ValueChanges.Total;
+                if (p.Changes != changes || header.RssBudgetBytes != null)
+                    throw new InvalidDataException("Ungültige A5-Merkmale oder Budgetart.");
+                seed = A5.Seed(item.Layout.Pattern);
+            }
+            else if (p.Changes != null) throw new InvalidDataException("Unerwartete A5-Merkmale.");
+            var result = Evaluate(item, trial, smoke, header.RssBudgetBytes, seed);
+            selection?.Invoke(trial, result);
+            results.Add(result);
             last = trial.EndedUtc;
         }
         var end = Parse<End>(Next());

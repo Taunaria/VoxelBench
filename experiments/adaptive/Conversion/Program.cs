@@ -16,6 +16,8 @@ if (args is ["check"])
     return;
 }
 
+bool selection = args.Length == 6;
+uint seed = selection ? uint.Parse(args[5]) : 1095;
 int edge = int.Parse(args[0]);
 string source = args[1], workload = args[4];
 int cells = edge * edge * edge;
@@ -58,7 +60,7 @@ void Profile<T>(T[] input, Func<uint, T> decode, Func<Chunk<T>, Chunk<T>> conver
     }
 
     // Prepare per-step answers independently, including reads of previously changed cells.
-    var steps = Trace.Create(cells, workload, mask, 1095);
+    var steps = Trace.Create(cells, workload, mask, seed);
     var values = Array.ConvertAll(steps, s => decode(s.Value));
     var expected = input.ToArray();
     var answers = new T[steps.Length];
@@ -88,6 +90,7 @@ void Profile<T>(T[] input, Func<uint, T> decode, Func<Chunk<T>, Chunk<T>> conver
     }
 
     int occupied = input.Count(v => !EqualityComparer<T>.Default.Equals(v, default));
+    int? changes = null;
     Cost Control()
     {
         var chunk = Fresh();
@@ -100,13 +103,26 @@ void Profile<T>(T[] input, Func<uint, T> decode, Func<Chunk<T>, Chunk<T>> conver
         var control = controlFirst ? Control() : default;
         var from = Fresh();
         Check(from, input);
-        int nonzero = 0;
+        int nonzero = 0, boundaries = 0;
         var analysis = Time(() =>
         {
             for (int i = 0; i < cells; i++)
-                if (!EqualityComparer<T>.Default.Equals(from[i % edge, i / edge % edge, i / (edge * edge)], default))
-                    nonzero++;
+            {
+                int x = i % edge, y = i / edge % edge, z = i / (edge * edge);
+                var value = from[x, y, z];
+                var comparer = EqualityComparer<T>.Default;
+                if (!comparer.Equals(value, default)) nonzero++;
+                if (!selection) continue;
+                if (x > 0 && !comparer.Equals(value, from[x - 1, y, z])) boundaries++;
+                if (y > 0 && !comparer.Equals(value, from[x, y - 1, z])) boundaries++;
+                if (z > 0 && !comparer.Equals(value, from[x, y, z - 1])) boundaries++;
+            }
         });
+        if (selection)
+        {
+            if (changes.HasValue && changes != boundaries) throw new InvalidDataException("Unstable structure.");
+            changes = boundaries;
+        }
         if (nonzero != occupied) throw new InvalidDataException("Occupancy mismatch.");
         Chunk<T> target = null!, back = null!;
         var forward = Time(() => target = convert(from));
@@ -143,8 +159,8 @@ void Profile<T>(T[] input, Func<uint, T> decode, Func<Chunk<T>, Chunk<T>> conver
         Edge = edge, Source = source, Workload = workload, InputSha256 = hash, TraceSha256 = Trace.Hash(steps),
         Environment.ProcessId, Runtime = RuntimeInformation.FrameworkDescription, ServerGC = System.Runtime.GCSettings.IsServerGC,
         Stopwatch.Frequency, VerifiedCells = cells, Occupied = occupied, EmptyCallBytes = empty.Bytes,
-        Samples = samples, Forward = forward, Back = reverse
-    }));
+        Samples = samples, Forward = forward, Back = reverse, Changes = changes
+    }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull }));
 }
 
 static Cost Time(Action action)

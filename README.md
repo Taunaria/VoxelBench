@@ -462,6 +462,76 @@ Schätzung ausgegeben. Diese Plausibilitätsregel ersetzt keine unabhängige
 Wiederholung. Nach Schreibzugriffen kann sich die Struktur ändern, daher
 zählt dort ausschließlich der Vergleich der tatsächlich gemessenen Folge.
 
+## Offline-Auswahl A5
+
+A5 simuliert eine Entscheidung vor einer Folge von Zugriffen. Das Ausgangsformat
+ist vorhanden. Soll es für die erwartete Nutzungsdauer bleiben oder lohnt sich
+ein einmaliger Wechsel? Für jeden Fall gibt es zwei Szenarien, einmal mit freiem
+Endformat und einmal mit Rückkehr zum Ausgangsformat. Es wird kein Spiel verändert.
+
+### Kurzlauf und Wiederholung
+
+Wie bei A4 auf einem freien Mac nach Release-Build und Erzeugung von A1 und A2
+arbeiten. Die letzte Zeile des Starters nennt die Rohdatei. Die Zahlen im Beispiel
+sind frei gewählte Szenariowerte in Bytes je Chunk und in Zugriffen.
+
+```bash
+python3 -B experiments/adaptive/run-a3.py /pfad/zu/VoxelNexus basis struktur --selection
+dotnet run -c Release --no-build --project src -- a5 /pfad/zu/a5.jsonl 32768 65536 1024
+```
+
+Der zweite Befehl wertet vorhandene Daten ohne neue Messung aus. Er erwartet
+positive Grenzen für gehaltene Bytes und Spitzenbedarf sowie eine nichtnegative
+Zahl erwarteter Zugriffe. Die letzte Zeile nennt den Textbericht. Unter
+`artifacts/a5/<ID>/` liegen außerdem die unveränderte Rohdatei und
+`summary.json`. Gleiche Rohdaten und Parameter liefern dieselben JSON-Bytes.
+Der Kurzlauf prüft nur die Messkette. Er behält immer das Ausgangsformat und
+zeigt die Vergleichszeiten ausschließlich zur Diagnose. Erst explizites
+`--benchmark` am Starter erfasst die größere Matrix, nur seriell in einem
+exklusiven freien Zeitfenster. Alte A4-Dateien haben keine unabhängige Prüffolge.
+
+### Wie die Auswahl entsteht
+
+* Grundlage sind die verifizierten A1-/A2-Daten mit Seed 1092. Compact und
+  Random dienen der Kalibrierung mit Zugriffsseed 1095. Layers, Scattered
+  und Checkerboard bleiben für die Prüfung mit Seed 1096 reserviert. A2
+  führt gleiche Anordnungen nur einmal. Die konstanten 0- und 100-Prozent-Reihen
+  entfallen, die voll belegte Materialkontrolle mit zwei Werten bleibt.
+  Gemeinsame Zell- oder Folgenhashes zwischen beiden Gruppen stoppen den Import.
+* Der A4-Läufer prüft alle Zellwerte und Leseantworten vor der Wertung.
+  Die Analyse zählt zusätzlich zur Belegung alle ungleichen Nachbarn entlang
+  der drei Achsen jeweils einmal und gleicht die Zahl mit A2 ab. Bei Materialien
+  zählt die vollständige uint32-ID. Masken erlauben FullBool und Binary,
+  Materialien FullUInt32 und Flex. Gleiche Kante, Belegung, Ausgangsformat
+  und Zugriffsart sind Voraussetzung. Die nächste Zahl von Nachbarwechseln
+  bestimmt den Kalibrierfall. Bei Mehrdeutigkeit oder fehlenden Belegen bleibt
+  das Format. Diese Näherung kann strukturelle Unterschiede übersehen.
+* Tatsächlich werden immer 1.024 Zugriffe nach A4 geprüft. Nur bei reinen
+  Lesezugriffen skaliert die Prognose den Zugriffsanteil linear mit der
+  erwarteten Anzahl. Write und Mixed erlauben keine Hochrechnung. Bei
+  abweichender Länge oder erwarteter Anzahl null bleibt das Format.
+* Das Budget hat Vorrang. Nur wenn das Ziel allein passt oder bei gleicher
+  Zulässigkeit in allen sechs Paaren Zeit spart, kommt ein Wechsel infrage.
+  Die Spannweite der positiven Einsparungen darf wie bei A4 höchstens 10 %
+  ihres Mittelwerts betragen. Berechnet wird die Ersparnis gegenüber der
+  unveränderten Folge ohne Analyse, abzüglich Analyse, Hinweg, Zielzugriffen
+  und ggf. Rückweg. Der Entscheidungspfad zahlt die Analyse auch beim Bleiben.
+  Die Offline-Auswertung selbst wird nicht als Laufzeit eines Spiels angesetzt.
+* Die Schätzungen gelten für verwaltete Objekte des Messthreads. Beim Bleiben
+  dient Quellgröße plus maximale Zugriffsallokation als konservative Obergrenze.
+  Im Ziel zählt die größere der beiden Heap-Schätzungen vor und nach Zugriffen.
+  Die Spitze berücksichtigt Analyse, Hinweg, Zugriffswachstum und ggf. Rückweg
+  als getrennte Phasen. Der Prozess-RSS bleibt im Rohbeleg. Bei fehlenden
+  Heap-Werten gibt es keine Empfehlung. Auch ein bestehender Budgetkonflikt
+  bleibt sichtbar.
+* Erst nach der Entscheidung werden beide festen Strategien für dieselbe
+  Startlage verglichen. Das feste Zielformat zahlt die nötigen Umbauten.
+  Beide sparen die Analyse. Zeit und Allokationen sind Mediane der Summen
+  je Messpaar. Best ist das schnellste zulässige feste Format, ExtraNs die
+  Differenz der Auswahl dazu. Ein Gleichstand ist kein Fehler. Die Auswertung
+  trennt Fehlwechsel, verpasste Wechsel, Budgetverletzungen und Lücken. Die
+  Kosten der Analyse können auch bei optimalem Format zu Mehrzeit führen.
+
 ## Unity-Selbsttest
 
 Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht

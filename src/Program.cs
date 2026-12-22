@@ -7,6 +7,7 @@ using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 bool player = args is ["player", _];
+bool a5 = args is ["a5", _, _, _, _] && long.TryParse(args[2], out _) && long.TryParse(args[3], out _) && int.TryParse(args[4], out _);
 bool a4 = args is ["a4", _];
 bool a3 = args is ["a3", _];
 bool a2 = args is ["a2", "generate" or "verify", _, _, _];
@@ -18,7 +19,7 @@ bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !a3 && !a4 && !player)
+if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !a3 && !a4 && !a5 && !player)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
@@ -30,6 +31,7 @@ if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2
     Console.Error.WriteLine("        VoxelBench a2 generate|verify <B01-Wurzel> <A1-Name> <A2-Name>");
     Console.Error.WriteLine("        VoxelBench a3 <a3.jsonl>");
     Console.Error.WriteLine("        VoxelBench a4 <a4.jsonl>");
+    Console.Error.WriteLine("        VoxelBench a5 <a5.jsonl> <gehalten-B> <Spitze-B> <erwartete Zugriffe>");
     Console.Error.WriteLine("        VoxelBench player <smoke.json>");
     return 2;
 }
@@ -64,6 +66,7 @@ try
             "long-matrix" => Archive.Matrix(args[1], "artifacts/long-matrices", "long"),
             _ => Archive.Matrix(args[1], "artifacts/matrices")
         }
+        : a5 ? Archive.Selection(args[1], "artifacts/a5", new(long.Parse(args[2]), long.Parse(args[3]), int.Parse(args[4])))
         : a4 ? Archive.Conversions(args[1], "artifacts/a4")
         : a3 ? Archive.AdaptiveMemory(args[1], "artifacts/a3")
         : player ? Archive.Player(args[1], "artifacts/players")
@@ -102,6 +105,13 @@ namespace VoxelBench
                 var raw = Path.Combine(directory, "smoke.json");
                 File.Copy(input, raw);
                 return PlayerReport.Read(raw, Hash(raw));
+            });
+
+        public static string Selection(string input, string root, A5.Scenario limits)
+            => Publish(root, directory =>
+            {
+                File.Copy(input, Path.Combine(directory, "a5.jsonl"));
+                return A5.Export(directory, limits);
             });
 
         public static string Conversions(string input, string root)
