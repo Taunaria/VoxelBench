@@ -588,6 +588,99 @@ python3 -B tests/verify-a6.py /pfad/zum/Arbeitsordner
   und Referenzdaten. Fehlende RSS-Werte erscheinen als k.A.
   Der Kurzlauf liefert keine belastbare Leistungswertung.
 
+## TGB-Profil VA2
+
+VA2 untersucht synthetische Zustände bei 50 cm pro TGB-Zelle. Es lädt keine
+Spielstände und trifft keine Formatentscheidung. Auf einem freien Mac mit .NET 10
+und Python ab 3.11 im Repository-Stamm ausführen. Spiele-Builds gehen vor.
+
+```bash
+dotnet build VoxelBench.slnx -c Release -m:1
+dotnet test VoxelBench.slnx -c Release --no-build -m:1
+python3 -B experiments/va2/run.py smoke
+python3 -B experiments/va2/run.py matrix
+# Für das jeweils ausgegebene Verzeichnis
+python3 -B tests/verify-va2.py artifacts/va2/<ID>
+```
+
+Für eine getrennte Wiederholung aller Kanten und Formate einer Welt kann man
+ihren Namen angeben, etwa `python3 -B experiments/va2/run.py matrix Random-99`.
+Diese Daten bleiben in einem eigenen Archiv, ohne die erste Reihe zu ersetzen.
+
+Der kurze Lauf prüft 33 Kombinationen je Serie, die Matrix 528. Der Runner
+startet nacheinander fünf getrennte Prozesse mit rotierender Variantenreihenfolge
+und deaktivierter Tiered Compilation. Jede Datei `1.jsonl` bis `5.jsonl` enthält
+Kopf, Fälle und Abschluss. Für einen einzelnen Diagnoselauf genügt
+`dotnet run -c Release --no-build --project src -- va2 smoke 1`.
+`context.json` bindet die Dateien per SHA-256 an Versionen, Rechner, Last vor und
+nach jeder Serie und Prozessspitzen aus dem macOS-Werkzeug time. Die Lastwerte
+sind Mittel über 1, 5 und 15 Minuten, keine garantierte Exklusivität.
+
+`report.txt` nennt die sparsamsten Kandidaten für RAM und Dateigröße je Muster,
+Istbelegung und Kante. Beispiel zum Prüfen der Ausgabe bei Kante 64 und Active
+in `summary.json` – Block48 muss 1 Block und 4.144 B ergeben, Spread48 bei gleich
+vielen Änderungen 48 Blöcke und 196.844 B. Die 44 B Grundkosten enthalten Kennung,
+Profil, Anzahl und Prüfsumme, jeder Block hat zusätzlich einen Schlüssel von 4 B.
+Mit `python3 -B experiments/va2/summary.py artifacts/va2/<ID>` lassen sich beide
+Ausgaben aus den unveränderten Rohdaten neu erstellen. Nur eigene Archive verwenden.
+
+### Was gleich bleibt
+
+* Welt und Eingabefolge entstehen vor der Aufteilung in Kanten von 16, 32 oder
+  64 Zellen. Die Ziele von A1 und der Mustervergleich aus A2 gelten für die
+  gesamte Fläche von 512 × 384. Compact füllt in Zeilen, Scattered verteilt mit
+  teilerfremder Schrittweite, Random mischt mit Seed 1092. Geänderte Werte
+  laufen je Muster zyklisch durch 1 bis 255. Der unabhängige Python-Prüfer
+  vergleicht Eingaben, Aktionsfolgen, Häufigkeiten und Zeitstatistiken.
+* Packed speichert Feuchte, Boden, Kultur, bearbeitet und geschützt in
+  2/2/2/1/1 Bits. Four nutzt je ein Byte für die drei Werte und eines für
+  beide Schalter. Sparse hält nur Abweichungen von null mit Zelladresse,
+  Active ein Byte-Raster mit Belegungszähler pro aktivem Chunk. Der letzte
+  Rückbau gibt das Raster frei. Dichte Felder und Sparse nutzen lineare
+  Adressen in Chunkreihenfolge. Blocks zählt bei Active vorhandene Raster,
+  bei den übrigen Böden die Zahl adressierbarer Chunks.
+* B1 umfasst 16 × 12 × 11 Positionen. Sechs Bauphasen vom Bauplatz bis zur
+  Ausstattung liefern den Hintergrund für 1 oder 8 Häuser. Über alle Phasen
+  bleibt im ersten Haus eine Baustelle mit fehlendem Balken, geschlossener
+  Türfläche und beschädigter Wand bestehen. Das erlaubt identische Eingriffe.
+  Dieses Haus schneidet vier Chunks. Die übrigen Häuser variieren ihre Lage.
+  Gespeichert werden die geschnittenen Teilvolumen, keine leeren ganzen Würfel.
+* Field speichert 16 Bit je Position. Masks nutzt zwei Bits für Anwesenheit und
+  Schaden, Groups einen Grundzustand je Bauteilart und Teilvolumen plus einzelne
+  Ausnahmen. Beide teilen eine B1-Vorlage pro Welt, auch in der Datei. Ohne
+  Ausnahmen gingen lokale Änderungen in Gruppen verloren. Fremde Bauteil-IDs
+  außerhalb der Vorlage sind für beide verlustbehaftet und werden abgelehnt.
+  Die Ergebnisse gelten nur für darstellbare B1-Zustände.
+* Der Ablauf verwendet die Zugriffsfolge aus A4 mit Seed 1139 und die Schritte
+  aus A6. Idle liest 1.024 Zellen ohne Änderungen. Water setzt 16 Feuchtewerte
+  auf die höchste Stufe. Beam setzt 14 Zellen, Opening entfernt 2 × 4 und
+  Repair löscht das Schadensbit. Nach jedem Schritt werden alle Zellen vor und
+  nach dem Laden mit dem Referenzfeld verglichen. Load misst das Laden des
+  Ausgangszustands aus einem Bytepuffer samt Prüfsumme ohne Dateisystemzugriff.
+
+### Messgrenzen
+
+Die Matrix verwirft 32 Aufwärmungen und misst je Serie 1.000 Vorgänge,
+beim Laden 20 Aufwärmungen und 20 Messungen. Smoke nutzt 32 bzw. 3 Messungen
+nach ebenso vielen Aufwärmungen. Änderungen werden außerhalb des Zeitfensters
+zurückgenommen. Bereits angelegte Kapazität kann erhalten bleiben. Die Kosten
+für Aufbau und Lastwechsel bleiben von warmen Zugriffen getrennt. Median,
+p95, p99 und Maximum in Nanosekunden und allokierten Bytes beziehen sich auf
+alle Stichproben je Fall und Vorgang. Zeitangaben enthalten Aufruf- und
+Uhrenaufwand. Die hohen Perzentile der 100 Ladevorgänge sind nur Orientierung.
+
+Wie in A3 werden nach vollständiger Speicherbereinigung N und 2N unabhängige
+Welten mit Index gemessen. Der Zuwachs je Welt wird gegen die Differenz von N
+zum wieder geleerten Halter geprüft. So beeinflusst ein beim Aufbau freigegebener
+alter Puffer die Schätzung nicht. Bei mehr als 5 % Abweichung oder Streuung
+über die Serien bleibt der RAM-Vergleich offen. Allokationen zählen nur den
+Messthread. LoadBudgetBytes addiert gehaltene Welt, Dateilänge und maximale
+Ladeallokation als Planwert. PeakRss erfasst den gesamten Prozess einschließlich
+Start, Kontrollwelten, Laufzeitumgebung und Protokollierung. Keine der beiden
+Größen ist eine isolierte Messung der Speicherspitze eines Spiel-Frames.
+Die älteren P10–P13-Playerzeiten und A4–A6-Wechselkosten sind wegen anderer
+Aufgaben und Datentypen getrennt zu bewerten. VA2 misst keine Unity-Bildzeit.
+
 ## Unity-Selbsttest
 
 Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht
