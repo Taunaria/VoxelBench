@@ -345,6 +345,92 @@ Umformatierung führt zu Exitcode 1. Der Versuch bewertet keine Leistung.
   Sie prüfen auch negative Koordinaten, Lücken, Doppelzählung, die Rückrichtung
   und lokale Änderungen gegen eine vollständige Neuberechnung.
 
+## M7 · Gelände, Haus und Feld
+
+Im Repository nach dem Release-Build auf freiem Mac seriell starten. Spiele
+gehen vor. Der erste Befehl ist der Standard-Smoke, der zweite die optionale
+begrenzte Matrix. Die letzte Ausgabezeile zeigt die jeweilige `report.txt`.
+
+```bash
+dotnet run -c Release --no-build --project src -- m7
+dotnet run -c Release --no-build --project src -- m7 matrix
+python3 -B tests/verify-m7.py artifacts/m7/<Lauf-ID>
+```
+
+Der Python-Prüfer (ab 3.11) braucht nur die drei Dateien eines Laufs.
+Er rekonstruiert die Zustände aus dem Szenario, vergleicht alle Prüfsummen
+und kontrolliert die Dateigrößen. Nur eigene Archive verwenden. Die Rohwerte
+unter `artifacts/m7/<Lauf-ID>/raw.json` enthalten Zeitstempel, Umgebung,
+Build, Hashes, Last pro Start, Heapstufen, Ticks, Frequenz in Hz, Anzahl und
+allokierte Bytes auf dem Messthread. Für Vergleiche die Szenario-Prüfsumme,
+das Profil, die Hardware und die Variante beachten.
+
+### Vergleich lesen
+
+**M7 OK** setzt in jedem Schritt dieselben Werte einschließlich verdeckter
+Schichten voraus. Die Tür bei x = 63/64 bleibt nach Reparatur und Laden
+offen. Entfernen der Aushöhlung legt den Fels wieder frei. Eine transparente
+Lücke zeigt ihn sofort. An der Tür prüft M5 zwei volle 2-m-Seiten mit je
+16 verschiedenen Teilflächen und den Werten auf beiden Seiten. Fehler
+brechen den Lauf vor Veröffentlichung ab. Andere Richtungen, Kanten und
+Ecken decken die separaten M5-Tests ab.
+
+Beide Welten haben 512 × 384 × 16 halbe Meter große Adressen (x, z, y).
+Das Gelände besteht aus einem Sockel und einem Felsvorsprung. Fine speichert
+jedes Materialbyte separat, Grid2m wie M6 ein Byte pro 4³-Gruppe. Die
+horizontalen Blöcke haben 16, 32 oder 64 feine Adressen pro Kante, die Höhe
+ist auf die Welt begrenzt. Keine automatische Verfeinerung. Beide Varianten
+verwenden dieselben VA2-Speicher für das Feld (Active) und ein Haus in
+Phase 6 (Field) sowie eine separate Aushöhlung je Hauszelle. Die
+landwirtschaftlichen Werte bleiben unabhängig von der sichtbaren Oberfläche.
+
+Bei Block48 liegen die ersten 48 Bodenwerte in einem Block, bei Spread48 in
+48 Blöcken. Gießen kann weitere Blöcke anlegen. Vergleiche bei gleicher
+Verteilung und Kante zuerst die gehaltenen Bytes der Welt einschließlich
+Index und die Länge der vollständigen Datei nach der Reparatur. Die
+Nutzdaten enthalten die reservierten Zellpuffer ohne Index oder Objektköpfe.
+Diese drei Zahlen nicht addieren. Die M6-Heapkontrolle misst bei 0, 2, 4
+und wieder 0 lebenden Welten. Bei instabiler Schätzung oder über 5 %
+Spannweite über die Starts entfällt die RAM-Wertung. Die RAM-Angabe gilt
+für die Welt vor Laden, ohne Referenz, Eingabespuren und Dateipuffer.
+
+Für die Zugriffsfrage die Zeiten vor dem Gießen und nach dem Laden für je
+1.024 sequenzielle, zufällige und grenzüberschreitende Abfragen vergleichen.
+Jede liest Gelände, sichtbare Oberfläche und Bodenwert der Spalte. Eine
+Änderungszeit umfasst die jeweilige vollständige Aktion. Laden umfasst die
+Prüfung und Rekonstruktion aus Bytes im RAM ohne Datenträgerzugriff.
+Erzeugung, Speichern und Referenzprüfungen liegen außerhalb der Zeitmessung.
+
+Smoke nutzt Kante 64, einen Prozess und eine gemessene Folge pro Fall.
+Die Matrix nutzt fünf serielle Prozesse mit wechselnder Reihenfolge, je
+drei frische Folgen pro Fall. Beide wärmen jeden Fall einmal auf. Je
+Operation stehen Median und Stichprobenstandardabweichung über die 15
+Messwerte der Matrix, beim RAM über fünf Starts. Einzelaktionen sind kurz
+und können stark streuen. Keine Hochrechnung auf Spielgeschwindigkeit oder
+Freigabe einer Speicherform. Diese synthetische Welt ist besonders gut
+grob darstellbar. Zusätzliche Feinschichten würden den Vorteil verringern.
+
+### M7-Daten für B und A
+
+`scenarios.json` enthält beide Fälle ohne Bindung an eine Chunkgröße.
+Für `m7-v1` sind die Adressen nullbasiert, x läuft zuerst, dann z und y.
+Ursprung und Größenvektoren stehen in x,y,z. TerrainBytes ist Base64 mit
+128 × 96 × 4 Bytes, je Wert auf 4 × 4 × 4 Basisadressen wiederholen.
+Der Boden beginnt mit Nullen und den Einträgen in Ground. Das Haus hat
+16 × 12 × 11 Werte in x,z,y am Ursprung (56,4,58) wie bei VA2. Reads
+liefert die konkreten Adressen unabhängig vom Zufallsgenerator.
+Die Reihenfolge gibt Steps vor. Water schreibt auf das Feld, die übrigen
+Schreiblisten adressieren das Haus. Opening setzt die Aushöhlung zusätzlich
+zum Nullwert, Remove löscht sie. Load überträgt alle Schichten unverändert.
+
+Expected enthält SHA-256 nach jedem Schritt. Terrain und Farm verwenden
+expandierte Bytes, Building vorzeichenlose 16-Bit-Werte in Little Endian,
+Cut ein Byte pro Hauszelle. Visible enthält erst die Materialbytes der
+gesamten Welt und danach die Herkunft je Hauszelle (0 leer, 1 Gelände,
+2 Bau, 3 ausgehöhlt). Aushöhlung hat Vorrang vor Bau, Bau vor Gelände.
+Baumaterial ist 16 plus das niederwertige Byte des Bauteils. Der unabhängige
+Python-Prüfer zeigt die vollständige Dekodierung. B01 bleibt separat.
+
 ## M6 · Gleiche Welt, andere Speicherform
 
 Auf einem freien Mac nach dem Release-Build im Repository-Stamm ausführen.

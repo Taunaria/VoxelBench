@@ -31,7 +31,7 @@ internal static class Probe
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
-    private static Control Calibrate()
+    internal static Control Calibrate()
     {
         object[] roots = new object[64];
         Func<object> create = () => new byte[4096];
@@ -50,23 +50,27 @@ internal static class Probe
 
     private static Storage Measure(Variant variant, Model model, int changes)
     {
-        object[] roots = new object[Roots * 2];
-        Func<object> create = () =>
+        return MeasureHeap(Roots, changes, World.Cells * 10, model.Payload, () =>
         {
             var world = World.Create(variant);
             Scenario.All[2].Apply(world, changes);
             return world;
-        };
+        });
+    }
+
+    internal static Storage MeasureHeap(int count, int changes, int dense, int payload, Func<object> create)
+    {
+        object[] roots = new object[count * 2];
         Live();
         long empty = Live();
-        long first = Fill(roots.AsSpan(0, Roots), create);
+        long first = Fill(roots.AsSpan(0, count), create);
         long single = Live();
-        long second = Fill(roots.AsSpan(Roots), create);
+        long second = Fill(roots.AsSpan(count), create);
         long both = Live();
         Array.Clear(roots);
         long released = Live();
         GC.KeepAlive(roots);
-        return new(changes, World.Cells * 10, model.Payload, 0, 0,
+        return new(changes, dense, payload, 0, 0,
             empty, single, both, released, first, second);
     }
 

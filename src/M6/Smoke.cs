@@ -21,9 +21,9 @@ internal static class Smoke
                 yield return (v, series);
     }
 
-    private static string Output(ProcessStartInfo info) => Output(info, out _);
+    internal static string Output(ProcessStartInfo info) => Output(info, out _);
 
-    private static string Output(ProcessStartInfo info, out string error)
+    internal static string Output(ProcessStartInfo info, out string error)
     {
         info.RedirectStandardError = true;
         info.RedirectStandardOutput = true;
