@@ -7,6 +7,7 @@ using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 bool player = args is ["player", _];
+bool a1 = args is ["a1", "generate" or "verify", _, _];
 bool b01 = args is ["b01", "generate" or "verify", _];
 bool html = args is ["report", _, _];
 bool chunks = args is ["chunks", _];
@@ -14,7 +15,7 @@ bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !player)
+if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !player)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
@@ -22,12 +23,18 @@ if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !player)
     Console.Error.WriteLine("        VoxelBench matrix|long-pilot|long-matrix <Messverzeichnis>");
     Console.Error.WriteLine("        VoxelBench report <Archivwurzel> <Ausgabe.html>");
     Console.Error.WriteLine("        VoxelBench b01 generate|verify <Wurzel>");
+    Console.Error.WriteLine("        VoxelBench a1 generate|verify <B01-Wurzel> <Name>");
     Console.Error.WriteLine("        VoxelBench player <smoke.json>");
     return 2;
 }
 
 try
 {
+    if (a1)
+    {
+        Console.WriteLine(A1.Run(args[2], args[3], generate: args[1] == "generate"));
+        return 0;
+    }
     if (b01)
     {
         if (args[1] == "generate") B01.Generate(args[2]);
@@ -57,7 +64,7 @@ try
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                           or JsonException or ArgumentException)
 {
-    Console.Error.WriteLine($"{(b01 ? "B01" : html ? "Bericht" : "Import")} fehlgeschlagen: {ex.Message}");
+    Console.Error.WriteLine($"{(a1 ? "A1" : b01 ? "B01" : html ? "Bericht" : "Import")} fehlgeschlagen: {ex.Message}");
     return 1;
 }
 

@@ -1,0 +1,722 @@
+{
+  "Dataset": "A1",
+  "Version": 1,
+  "B01ManifestSha256": "c220f97ce909135f2f60903e280afa9e35ab66cdf8b4d3206352efca9b31bac3",
+  "Seed": 1092,
+  "Index": "j=x\u002BEdge*(y\u002BEdge*z), zero-based, x fastest",
+  "Order": "First Occupied indices sorted by SHA-256(uint32 LE Seed, Edge, j) ascending, then j",
+  "Rounding": "floor((Cells * TargetPercent \u002B 50) / 100)",
+  "Mask": {
+    "Encoding": "uint8",
+    "EmptyValue": false,
+    "OccupiedValue": true,
+    "Variants": [
+      "Full",
+      "Binary"
+    ]
+  },
+  "Materials": {
+    "Encoding": "uint32 LE",
+    "EmptyValue": 0,
+    "OccupiedValue": 1,
+    "Variants": [
+      "Full",
+      "Flex"
+    ]
+  },
+  "Cases": [
+    {
+      "Id": "8-000",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 0,
+      "Occupied": 0,
+      "ActualPercent": 0,
+      "Empty": 512,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-000.bool.bin",
+        "Bytes": 512,
+        "Sha256": "076a27c79e5ace2a3d47f9dd2e83e4ff6ea8872b3c2218f66c92b89b55f36560"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-000.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad"
+      }
+    },
+    {
+      "Id": "8-001",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 1,
+      "Occupied": 5,
+      "ActualPercent": 0.9765625,
+      "Empty": 507,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-001.bool.bin",
+        "Bytes": 512,
+        "Sha256": "bd0492f8fea67b6044b5c6bb3d46ea08637cb6e8c8dbb13f2235bb83f5e51476"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-001.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "0271b7ccd3f6b713e52f1dd3e3059e2b094a1c503859a56570399b502cd7c0d8"
+      }
+    },
+    {
+      "Id": "8-005",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 5,
+      "Occupied": 26,
+      "ActualPercent": 5.078125,
+      "Empty": 486,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-005.bool.bin",
+        "Bytes": 512,
+        "Sha256": "1eda9f9cd0f2f1a7a02fd1d1e9af7d05057ed04cb94c7e761cef04c67d4c68a0"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-005.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "8e7082559e230e7df42dbc7d45d147d1af69f8f2495c6d7e942096d81292589a"
+      }
+    },
+    {
+      "Id": "8-010",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 10,
+      "Occupied": 51,
+      "ActualPercent": 9.9609375,
+      "Empty": 461,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-010.bool.bin",
+        "Bytes": 512,
+        "Sha256": "fd53dc90885458dd68847072766ca48e20659603bdd7abff4150b974b0c63ea3"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-010.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "a791bddd5732f62ab46f37b55f32ce029ade4c9b1fdd4341d36cb995b32a746d"
+      }
+    },
+    {
+      "Id": "8-025",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 25,
+      "Occupied": 128,
+      "ActualPercent": 25,
+      "Empty": 384,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-025.bool.bin",
+        "Bytes": 512,
+        "Sha256": "15fe2ffe1ca112d05641b3869215faf2b2c440d906d27c081d3bf40737883a62"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-025.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "82f83adce51ffdb19ca5e87ed666afd4a4564b4c4c815c91c94a886849c7af17"
+      }
+    },
+    {
+      "Id": "8-050",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 50,
+      "Occupied": 256,
+      "ActualPercent": 50,
+      "Empty": 256,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-050.bool.bin",
+        "Bytes": 512,
+        "Sha256": "cbd107cbb051af2a3283b830c22b6f05f26e4a59c8dce4ca07ce710427955864"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-050.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "a2736a6d8f6b1f387317492e5c82a2db9bc9dfff36dbd103d5df5aaf7fa8b9cf"
+      }
+    },
+    {
+      "Id": "8-075",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 75,
+      "Occupied": 384,
+      "ActualPercent": 75,
+      "Empty": 128,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-075.bool.bin",
+        "Bytes": 512,
+        "Sha256": "87744676ed704f9fcc1e015b7e4d9136c329b14abcbe1b27b2d8a384c7aed93d"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-075.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "6ff1f3a523cee8bcc374bab684ff1e23a7614a1a02a57c21a8f6511cca97fc4e"
+      }
+    },
+    {
+      "Id": "8-090",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 90,
+      "Occupied": 461,
+      "ActualPercent": 90.0390625,
+      "Empty": 51,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-090.bool.bin",
+        "Bytes": 512,
+        "Sha256": "5fa3b3f06eb6ae4cc733cb5e07e0b96b64f4e06d2222190be4e003f45e8049a0"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-090.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "378d873f3f92918e80156b5e890ddfcd5e0ff99af4cd646172e917a99e2d07da"
+      }
+    },
+    {
+      "Id": "8-095",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 95,
+      "Occupied": 486,
+      "ActualPercent": 94.921875,
+      "Empty": 26,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-095.bool.bin",
+        "Bytes": 512,
+        "Sha256": "5fc0d9f6d59d2ee12e6af5bb278a145149824e060fb1642435fe8f7224c29d0d"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-095.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "533ce8305920dcf1a3b082d3f7100aec4f0bd57c6f181218524d129fbda31a1b"
+      }
+    },
+    {
+      "Id": "8-099",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 99,
+      "Occupied": 507,
+      "ActualPercent": 99.0234375,
+      "Empty": 5,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-099.bool.bin",
+        "Bytes": 512,
+        "Sha256": "ba1a8ec8876d72eacee7da4a9bc65794fb46420989f1232b6b0b69b2f4d813e9"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-099.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "bdc0d14599fa4ac89984b0675669767c767503b4b2fff4eee60b1f6a54fd301a"
+      }
+    },
+    {
+      "Id": "8-100",
+      "Edge": 8,
+      "Cells": 512,
+      "TargetPercent": 100,
+      "Occupied": 512,
+      "ActualPercent": 100,
+      "Empty": 0,
+      "Mask": {
+        "Type": "bool",
+        "Path": "8-100.bool.bin",
+        "Bytes": 512,
+        "Sha256": "6caf38d537984e261527b8caef5f990fb91415a1db917198821a79ed28997973"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "8-100.uint32.bin",
+        "Bytes": 2048,
+        "Sha256": "6323b30c3d5f9b893f1133983aa3761cef653959de5a6e4f8e798c358bd226e1"
+      }
+    },
+    {
+      "Id": "16-000",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 0,
+      "Occupied": 0,
+      "ActualPercent": 0,
+      "Empty": 4096,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-000.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-000.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "4fe7b59af6de3b665b67788cc2f99892ab827efae3a467342b3bb4e3bc8e5bfe"
+      }
+    },
+    {
+      "Id": "16-001",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 1,
+      "Occupied": 41,
+      "ActualPercent": 1.0009765625,
+      "Empty": 4055,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-001.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "32f87fae1297f89a1e083f6f57d09e5134b7c29ea1cbd20304663a8b19f9702f"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-001.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "b48e4f002d707deead0e17bfd89ba7f007125428acac8fe0474b226a64ec5035"
+      }
+    },
+    {
+      "Id": "16-005",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 5,
+      "Occupied": 205,
+      "ActualPercent": 5.0048828125,
+      "Empty": 3891,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-005.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "bf02af9cb2d382a9bd5e0f8d794aaa4d93d6f9b948f436b1740616df705145cb"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-005.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "029678f88f2e2862bdde123097ddddde7b37fe2f0a0b29d22da87ba0a998a0c7"
+      }
+    },
+    {
+      "Id": "16-010",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 10,
+      "Occupied": 410,
+      "ActualPercent": 10.009765625,
+      "Empty": 3686,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-010.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "7dde8e40336b6af792a856a90cd31f3fc648904cd224ecb754723cebb020d6ac"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-010.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "eee782be6b405cb93a5723b85082a613b63dc37d56100cc29d90adac7727bcf9"
+      }
+    },
+    {
+      "Id": "16-025",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 25,
+      "Occupied": 1024,
+      "ActualPercent": 25,
+      "Empty": 3072,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-025.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "dd52f4f5eae6749a55b2b2ae0287354885ad0b633d6e60a8498a5245bbfb1ef1"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-025.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "d3a6c077504ade6f386881b92af2ecae5562028578443df07ba21fcb6dc25355"
+      }
+    },
+    {
+      "Id": "16-050",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 50,
+      "Occupied": 2048,
+      "ActualPercent": 50,
+      "Empty": 2048,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-050.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "1513b449ceafebb763953c99da8e6062234a5820bdb08cb9f6c86107052a3b7a"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-050.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "035d74bbf1c2a6fbfa1860c553e32f9318c015c2b91a3020122be5287a2b5ebe"
+      }
+    },
+    {
+      "Id": "16-075",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 75,
+      "Occupied": 3072,
+      "ActualPercent": 75,
+      "Empty": 1024,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-075.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "d795e4a6cce0517a0bd32ec8c238f047aad54bddfef2e40aa07d69d903d0d32b"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-075.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "b6ccf73668840b7e33a7546857a72ccb480331eaa6a8ed46826fe23008c00c76"
+      }
+    },
+    {
+      "Id": "16-090",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 90,
+      "Occupied": 3686,
+      "ActualPercent": 89.990234375,
+      "Empty": 410,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-090.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "ae013e7d3c6f543b88bb5e4fbb6c5279df7b6e5940bf21400258b7a6de1308b3"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-090.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "4cc259e31d2f3f99fc145bfc343ddb6ffcdd080bd161294ebe2a594fec39a8bb"
+      }
+    },
+    {
+      "Id": "16-095",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 95,
+      "Occupied": 3891,
+      "ActualPercent": 94.9951171875,
+      "Empty": 205,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-095.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "31795aef496a8e16fe704e3f0c0eb58e48ffbafab8d5051c17424bef2363298b"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-095.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "913f546ae76ab6baa50425d8eed484505362dcf9147cc8a844a6ce017ed2cc58"
+      }
+    },
+    {
+      "Id": "16-099",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 99,
+      "Occupied": 4055,
+      "ActualPercent": 98.9990234375,
+      "Empty": 41,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-099.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "3fd160057f0352b4882ce8f13a5a688beb3fd0defef8be766a6a6c30eee5fdb6"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-099.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "b88c05109c1e8a0a1a8bc2a115f0457a48dad1f9e970490b2f6bf36b9d4cb181"
+      }
+    },
+    {
+      "Id": "16-100",
+      "Edge": 16,
+      "Cells": 4096,
+      "TargetPercent": 100,
+      "Occupied": 4096,
+      "ActualPercent": 100,
+      "Empty": 0,
+      "Mask": {
+        "Type": "bool",
+        "Path": "16-100.bool.bin",
+        "Bytes": 4096,
+        "Sha256": "3431383721510cf1c211de027cf958c183e16db5fabb6b230eb284c85e196aa9"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "16-100.uint32.bin",
+        "Bytes": 16384,
+        "Sha256": "ea6bed229e52e1b8a6b4529a458abc8ad644c1502bd2389b2b99278bf1b22134"
+      }
+    },
+    {
+      "Id": "32-000",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 0,
+      "Occupied": 0,
+      "ActualPercent": 0,
+      "Empty": 32768,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-000.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "c35020473aed1b4642cd726cad727b63fff2824ad68cedd7ffb73c7cbd890479"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-000.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471"
+      }
+    },
+    {
+      "Id": "32-001",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 1,
+      "Occupied": 328,
+      "ActualPercent": 1.0009765625,
+      "Empty": 32440,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-001.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "daaa8d9bb8c807e36354050fa6bc329476a56b09a645f8c54ad7f92e0613a460"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-001.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "66eb9dc2ba08ce7e2fd37b420fe7892d0e19c0d9f047816988f23027bc24e794"
+      }
+    },
+    {
+      "Id": "32-005",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 5,
+      "Occupied": 1638,
+      "ActualPercent": 4.998779296875,
+      "Empty": 31130,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-005.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "c14ef10372d9d0354a4bcc5e4ad6cbd5f7a24f20fb619c4722cffa4113ea8462"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-005.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "b3e30f55fd8c3372a4a7c552bd4254ae4467a08d3b3d6b60ab0e918ce8bc09a8"
+      }
+    },
+    {
+      "Id": "32-010",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 10,
+      "Occupied": 3277,
+      "ActualPercent": 10.0006103515625,
+      "Empty": 29491,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-010.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "86c3f23b4846c76c66625705464a154cd72fefc0f5c34f64d9afddeeeb61b2dc"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-010.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "31a259aeb05c39344ad490f3c5d255b9269333d44ff9d0314f4e493f265a9d14"
+      }
+    },
+    {
+      "Id": "32-025",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 25,
+      "Occupied": 8192,
+      "ActualPercent": 25,
+      "Empty": 24576,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-025.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "a197c40031d613d406d2c03a1971afa5c8609b33bc8e357fe42d94874db84488"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-025.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "7e1d4a61536726ecda53365e324dce3e309234a08fd1224b51af8f153b61f81a"
+      }
+    },
+    {
+      "Id": "32-050",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 50,
+      "Occupied": 16384,
+      "ActualPercent": 50,
+      "Empty": 16384,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-050.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "37fef157ed801adc8fd3de575d65843d52e73279d9ec00bb2f31eab0e021833b"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-050.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "554630d12a863312ff78d89d82dfc033e294af089f6a89056200e4ebb9e3fea6"
+      }
+    },
+    {
+      "Id": "32-075",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 75,
+      "Occupied": 24576,
+      "ActualPercent": 75,
+      "Empty": 8192,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-075.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "a423d6c701d440a4c695565ea2c745274246519a24828e1b5115108ec5e5ad80"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-075.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "beeddfe43c820de1fcba1e96791948153498ce3776fa5f2db93ac49f2533eb6b"
+      }
+    },
+    {
+      "Id": "32-090",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 90,
+      "Occupied": 29491,
+      "ActualPercent": 89.9993896484375,
+      "Empty": 3277,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-090.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "c48c993dd2470f368843bc7e68f15257ed66238c645365cd5124a76874326e40"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-090.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "a8ffeaa96d437a73e8ba339103dbd9f3f00b18ffdd962ed2fe02eb272a7d61bf"
+      }
+    },
+    {
+      "Id": "32-095",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 95,
+      "Occupied": 31130,
+      "ActualPercent": 95.001220703125,
+      "Empty": 1638,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-095.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "90aa5cfb50df5ce6616a13f0dbc3d76c2f806045692da93ed4360537f69065a4"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-095.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "f3d462f4232baf6e182d3a0adb25364f7157eff38acf05416e360f01b8b11b32"
+      }
+    },
+    {
+      "Id": "32-099",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 99,
+      "Occupied": 32440,
+      "ActualPercent": 98.9990234375,
+      "Empty": 328,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-099.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "4af9fcbaed132601300c5b8aa10da383361a50e63f411463bb1cc24add4ef948"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-099.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "791ead0ec6285893f346df864fa5d9a9f29e001439d84bb3ce81e6c66d0964a3"
+      }
+    },
+    {
+      "Id": "32-100",
+      "Edge": 32,
+      "Cells": 32768,
+      "TargetPercent": 100,
+      "Occupied": 32768,
+      "ActualPercent": 100,
+      "Empty": 0,
+      "Mask": {
+        "Type": "bool",
+        "Path": "32-100.bool.bin",
+        "Bytes": 32768,
+        "Sha256": "bfa5a24faa8ddf576edcc46f4f05e2459ee4a383b8dc14ff7dba0056b9c59ed0"
+      },
+      "Materials": {
+        "Type": "uint32",
+        "Path": "32-100.uint32.bin",
+        "Bytes": 131072,
+        "Sha256": "1829892254adced130b2ada022667aeccb45b79db32753253faf0f65d68df8b2"
+      }
+    }
+  ]
+}

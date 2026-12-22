@@ -142,6 +142,66 @@ erhalten eigene Verzeichnisse unter `reference/B02` und `datasets/B02` und
 einen eigenen Generatorstand. B01, seine Prüfung und alle früheren Rohdaten
 bleiben erhalten. Bei Vergleichen Datenversion und Manifesthash mitführen.
 
+## Belegungsdichten A1
+
+A1 ergänzt [B01](#referenz-b01) um 33 Kombinationen aus Kantenlänge und
+Zielbelegung. Der Generator prüft zuerst alle B01-Dateien. Die Ausgabe
+enthält je Fall eine boolesche Maske und eine separate Folge von
+Materialwerten. Beide belegen genau dieselben Positionen.
+
+Im Repository-Stamm nach dem Release-Build aus dem Schnellstart ausführen.
+Vorher Last prüfen und laufenden Spiele-Builds Vorrang lassen.
+
+```bash
+dotnet run -c Release --no-build --project src -- a1 generate . probe
+dotnet run -c Release --no-build --project src -- a1 verify . probe
+# Optionaler unabhängiger Abgleich mit Python 3
+python3 -B tests/verify-a1.py artifacts/adaptive/probe
+```
+
+Beide CLI-Aufrufe melden bei Erfolg `Cases` 33, `Inputs` 66, `Seed` 1092,
+denselben Manifesthash und den Manifestpfad. Unter `artifacts/adaptive/probe/`
+liegen die Rohbytes, die Kopie des [A1-Manifests](experiments/adaptive/manifest.json)
+und `manifest.json.sha256`. Für weitere Erzeugungen einen neuen Namen aus
+ASCII-Buchstaben, Ziffern, Bindestrichen oder Unterstrichen wählen.
+Vorhandene Ziele bleiben erhalten. Bei fehlenden, zusätzlichen oder
+abweichenden Daten endet die Prüfung mit Exitcode 1. Sie vergleicht alle
+Bytes in Zellreihenfolge, auch nach einer Neuberechnung der Prüfsummen.
+
+| Kante | Ziel | Belegt / Zellen | Tatsächlicher Anteil |
+| ---: | ---: | ---: | ---: |
+| 8 | 0 % | 0 / 512 | 0 % |
+| 8 | 1 % | 5 / 512 | 0,9765625 % |
+| 8 | 5 % | 26 / 512 | 5,078125 % |
+| 16 | 50 % | 2.048 / 4.096 | 50 % |
+| 32 | 99 % | 32.440 / 32.768 | 98,9990234375 % |
+| 32 | 100 % | 32.768 / 32.768 | 100 % |
+
+Je Kante gelten 0, 1, 5, 10, 25, 50, 75, 90, 95, 99 und 100 %.
+`Occupied` ist die auf ganze Zellen gerundete Anzahl, bei Gleichstand
+aufgerundet. `ActualPercent` ergibt sich aus 100 × Occupied / Cells.
+Der 8³-Fall mit 5 % hat eine Zelle weniger als B01 Sparse. Eine einzelne
+belegte Zelle ist ein eigener Test außerhalb der Prozentreihe.
+
+Für Version 1 alle Zellindizes j ab null mit x als schnellster Achse wie in
+B01 nummerieren. Für jedes j die drei UInt32-Werte 1092, Kante und j in
+Little Endian hintereinander schreiben. Aufsteigend nach den 32 Bytes
+des SHA-256 dieser zwölf Bytes sortieren, bei Gleichheit nach j. Die ersten
+`Occupied` Positionen belegen. Bei wachsender Dichte bleiben zuvor belegte
+Zellen erhalten. Die Dateien folgen der ursprünglichen Indexreihenfolge.
+
+* `Mask` enthält je Zelle ein Byte, 0 für leer und 1 für belegt.
+  Full&lt;bool&gt; und Binary erhalten dieselbe Maske.
+* `Materials` enthält je Zelle einen UInt32 Little Endian. Der Wert 0
+  kommt `Empty` Mal vor, Material 1 genau `Occupied` Mal. Full&lt;uint32&gt;
+  und Flex&lt;uint32&gt; erhalten dieselbe Materialdatei. Vor jeder Wertung
+  alle zurückgelesenen Werte positionsgenau mit der Eingabe vergleichen.
+
+Dateinamen sind relativ zum erzeugten Verzeichnis. SHA-256 bezieht sich
+jeweils auf die Originalbytes. Das Manifest enthält den B01-Manifesthash.
+A1 hält die Materialart konstant und prüft reproduzierbare Eingaben.
+Aus dieser Reihe allein folgt keine Leistungs- oder Umschaltschwelle.
+
 ## Unity-Selbsttest
 
 Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht

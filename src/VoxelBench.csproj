@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../experiments/adaptive/A1.cs" Link="Adaptive/A1.cs" />
     <EmbeddedResource Include="Report.html" />
     <InternalsVisibleTo Include="VoxelBench.Tests" />
   </ItemGroup>
