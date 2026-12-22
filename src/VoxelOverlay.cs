@@ -93,5 +93,8 @@ internal sealed class VoxelOverlay
         store.Read<bool>(Coarse.Locate(point, BaseMask)),
         store.Read<bool>(Fine.Locate(point, MaskPresent)) ? store.Read<bool>(Fine.Locate(point, MaskValue)) : null);
 
+    internal VisibleVoxel? ReadIfLoaded(FineCell point, OverlayRules rules) =>
+        store.ContainsChunk(Coarse.Locate(point, Terrain)) ? Read(point, rules) : null;
+
     internal VisibleVoxel Read(FineCell point, OverlayRules rules) => rules.Resolve(point, ReadLayers(point));
 }

@@ -287,6 +287,64 @@ die Zuordnung und den Vorrang, wie in `src/M4Table.cs` gezeigt.
   Die dichten Testdaten erlauben keine Aussage zu Speicherbedarf oder
   Geschwindigkeit in Spielen. Es gibt keine automatische Verfeinerung.
 
+## M5 · Nachbarn an einer Chunkgrenze
+
+Nach dem Release-Build im Repository-Stamm ausführen. Für die Wiederholung
+den Pfad aus der letzten Ausgabezeile einsetzen.
+
+```bash
+dotnet run -c Release --no-build --project src -- m5
+dotnet run -c Release --no-build --project src -- m5 verify /pfad/zur/seam.json
+dotnet test VoxelBench.slnx -c Release --no-build -m:1 --filter FullyQualifiedName~VoxelFacesTests
+```
+
+Der Blick geht in Richtung +X. An der Grenze x = −4 m trifft ein 2-m-Voxel
+mit Material 7 auf 16 Bauteile mit Kennung 513. Die Naht reicht bei Y und Z
+jeweils von −2 m bis 0 m. Die Schnittmaske bei (−4, −1,5, −1,5) m hat in
+M4 Vorrang vor dem Bauteil. Sie legt ein Quadrat von 0,25 m² frei. Nach der
+Rücknahme verdeckt das Bauteil dieses Quadrat wieder. Der Versuch simuliert
+das Entladen des Nachbarchunks über die Leseansicht. Die Daten bleiben erhalten.
+
+| Schritt | verdeckt m² | frei m² | unbekannt m² |
+| :--- | ---: | ---: | ---: |
+| Ausgang | 4.00 | 0.00 | 0.00 |
+| Aushöhlung | 3.75 | 0.25 | 0.00 |
+| Rücknahme | 4.00 | 0.00 | 0.00 |
+| Entladen | 0.00 | 0.00 | 4.00 |
+| Wiederladen | 4.00 | 0.00 | 0.00 |
+
+Beide Aufrufe melden `M5 OK · 5 Schritte · je 16 Teilflächen`. Pro Lauf
+entstehen unter `artifacts/m5/<ID>/` ein Bericht mit UTC, Buildversion und
+SHA-256 sowie die Datei `seam.json`. Das feste Profil `m5-smoke-v1` enthält
+Rasterdaten in 0,5-m-Einheiten, Schichtregeln, Änderungen, Sollwerte und
+Kontakte in aufsteigender Z- und darin Y-Reihenfolge. Die Abfrageraster haben
+4 m Chunkkante. M4 liefert die Belegung aus seinen 2-m-Regionen. `verify`
+berechnet den festen Fall neu und vergleicht den Export bytegenau. Auch eine
+Umformatierung führt zu Exitcode 1. Der Versuch bewertet keine Leistung.
+
+### Flächen und Änderungen
+
+- `VoxelFaces.Query` verwendet eine M1-Quelladresse, eine der sechs Richtungen,
+  Zielraster und Zielschicht sowie eine Leseansicht. Ausgerichtete Seiten
+  zerfallen in Quadrate mit der kleineren Voxelbreite. Pro Nachbar gibt es
+  einen Eintrag, auch über mehrere Chunks. Sein Anteil bezieht sich auf die
+  Quellseite. Das gleiche Quadrat belegt hier 1/16 der groben und 1/1 der
+  feinen Seite. Überlappende Volumen werden abgewiesen. Kanten und Ecken
+  haben keine Fläche und sind eigene Kontaktarten.
+- Jedes 0,5-m-Quadrat kennt beide M4-Werte. Zwei belegte Zellen verdecken
+  einander, bei einseitiger Belegung liegt deren Fläche frei. Zwei leere
+  Zellen erzeugen keine Oberfläche. Ein fehlender Wert ergibt „unbekannt“.
+  Die zusätzliche M4-Maske ändert die Belegung nicht.
+- Bei festem Raster aktualisiert `Refresh` die Quadrate, deren innere oder
+  äußere Adresse im geänderten Voxel bzw. Chunk liegt. So erfasst die
+  Aktualisierung auch die Gegenfläche im Nachbarchunk. Grobe Schreibzugriffe
+  betreffen den ganzen Voxel. Nach einem Rasterwechsel die Geometrie neu
+  abfragen, nach einer globalen Regeländerung alle betroffenen Werte neu lesen.
+- Die Tests vergleichen alle 16 geordneten Größenpaare aus 0,5 / 1 / 2 / 4 m
+  in sechs Richtungen mit einem unabhängig aufgespannten feinen Raster.
+  Sie prüfen auch negative Koordinaten, Lücken, Doppelzählung, die Rückrichtung
+  und lokale Änderungen gegen eine vollständige Neuberechnung.
+
 ## Referenz B01
 
 B01 enthält die Eingaben und Sollwerte der zwölf P3-Fälle für andere
