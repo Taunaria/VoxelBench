@@ -103,6 +103,58 @@ Feinindizes sind vorzeichenbehaftete 64-Bit-Werte. Bei Bereichsüberschreitung
 meldet die Referenz eine `OverflowException`. M1 adressiert jeweils ein Raster.
 Die Maße gelten für dieses Experiment und legen keine Spielwelt fest.
 
+## M2 · Ein Wert pro Voxel bei gemischten Größen
+
+Der Laborbefehl `m2` zeigt, was beim Schreiben über verschiedene
+Basisadressen passiert. Nach dem Release-Build im Repository-Stamm ausführen.
+
+```bash
+dotnet run -c Release --no-build --project src -- m2
+dotnet test VoxelBench.slnx -c Release --no-build -m:1 --filter FullyQualifiedName~VoxelStoreTests
+```
+
+Jede Zeile verwendet ein eigenes Raster im selben Speicher. Die drei
+Materialspalten zählen, wie viele Basisadressen des Zielvoxels vor der
+Änderung Erde, nach dem ersten Schreiben Stein und nach dem zweiten Sand
+liefern. Die letzte Spalte zeigt den Nachbarn jenseits der Chunkgrenze
+nach jedem Schreibzugriff.
+
+| Kante (m) | Basisadressen | Schlüssel | Erde | Stein | Sand | Nachbar nach Stein / Sand |
+| ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| 0.5 | 1 | 1 | 1 | 1 | 1 | Erde / Erde |
+| 1.0 | 8 | 1 | 8 | 8 | 8 | Erde / Erde |
+| 2.0 | 64 | 1 | 64 | 64 | 64 | Erde / Erde |
+| 4.0 | 512 | 1 | 512 | 512 | 512 | Erde / Erde |
+
+Der Chunk (−1, 0, 0) misst 8 × 12 × 4 m, also 16 × 24 × 8 Basisschritte.
+Bei 2 m Kantenlänge enthält er 4 × 6 × 2 Voxel. Seine letzte Zelle
+(3, 5, 1) umfasst die Basisindizes −4 bis −1, 20 bis 23 und 4 bis 7.
+Ein Schreibzugriff bei (−1, 23, 7) setzt alle 64 Positionen auf Stein.
+Der zweite bei (−4, 20, 4) ersetzt den gesamten Wert durch Sand.
+(0, 23, 7) gehört schon zum nächsten Chunk. Bei 0,5 m gibt es nur eine
+Adresse für beide Schreibzugriffe.
+
+### Speichervertrag im Labor
+
+- `SpatialGrid` nimmt die physische Ausdehnung in Basisschritten und den
+  Faktor 1, 2, 4 oder 8 entgegen. Für feste Voxelzahlen multipliziert
+  `SpatialGrid.FromCellCounts` jede Achsenanzahl mit dem Faktor. So können
+  acht Voxel je nach Raster 4, 8, 16 oder 32 m abdecken.
+- `VoxelStore<T>.AddChunk` registriert ein Raster und eine Ebene an einem
+  durch die jeweilige Chunkbreite teilbaren Ursprung. Doppelte, verschobene
+  oder über den Indexbereich hinausragende Chunks scheitern vor dem Eintrag.
+  Das Raster wird beim Zugriff explizit gewählt. Es gibt keine automatische
+  Priorität zwischen Rastern.
+- `store[grid.Locate(position, layer)]` verwendet den M1-Schlüssel.
+  Pro beschriebener lokaler Zelle wird ein vollständiger Wert gespeichert.
+  Unbeschriebene Zellen eines registrierten Chunks liefern `default(T)`
+  (im Beispiel Erde). Bei fehlendem Chunk melden Lesen und Schreiben
+  `KeyNotFoundException`. Kein Zugriff erzeugt einen Chunk.
+- Ein Voxel ist die kleinste separat beschreibbare Einheit seines Rasters.
+  Es entstehen keine Teilwerte, Überlagerungen oder automatischen Verfeinerungen.
+  Räumliche Atomarität gibt keine Garantie für parallele Zugriffe.
+  Die Tabelle prüft die Zuordnung und erlaubt keine Leistungsbewertung.
+
 ## Referenz B01
 
 B01 enthält die Eingaben und Sollwerte der zwölf P3-Fälle für andere

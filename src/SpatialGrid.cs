@@ -43,6 +43,10 @@ internal sealed record SpatialGrid
         (SpanX, SpanY, SpanZ, Step) = (spanX, spanY, spanZ, step);
     }
 
+    // A fixed cell count can cover different physical spans as the resolution changes.
+    internal static SpatialGrid FromCellCounts(long x, long y, long z, int step)
+        => new(checked(x * step), checked(y * step), checked(z * step), step);
+
     internal CellAddress Locate(FineCell point, int layer = 0)
     {
         var (cx, x) = Split(point.X, SpanX);

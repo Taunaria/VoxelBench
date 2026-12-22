@@ -12,6 +12,12 @@ if (args is ["m1"])
     return 0;
 }
 
+if (args is ["m2"])
+{
+    VoxelBench.Spatial.M2Table.Write(Console.Out);
+    return 0;
+}
+
 bool va2 = args is ["va2", "smoke" or "matrix", "1" or "2" or "3" or "4" or "5", ..] &&
     (args.Length == 3 || (args.Length == 4 && args[1] == "matrix"));
 bool player = args is ["player", _];
@@ -31,6 +37,7 @@ if (!va2 && !chunks && !matrix && !conversions && !memory && !html && !b01 && !a
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench m1");
+    Console.Error.WriteLine("        VoxelBench m2");
     Console.Error.WriteLine("        VoxelBench va2 smoke|matrix <1..5> [Welt bei matrix]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
     Console.Error.WriteLine("        VoxelBench memory <memory.jsonl>");
