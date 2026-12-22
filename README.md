@@ -588,6 +588,71 @@ python3 -B tests/verify-a6.py /pfad/zum/Arbeitsordner
   und Referenzdaten. Fehlende RSS-Werte erscheinen als k.A.
   Der Kurzlauf liefert keine belastbare Leistungswertung.
 
+## Hysterese A7
+
+Wie oft lohnt es sich, das Speicherformat zu wechseln? A7 prüft an A6, wie
+Schutzregeln auf dieselben Änderungen reagieren. Die **Modellkosten sind
+frei gewählte Testwerte**. Der Kurzlauf liefert keine produktive Schwelle.
+
+Nach dem Release-Build mit den Voraussetzungen von A6 und einer A5-Smoke-Datei
+auf dem freien Mac seriell ausführen. Die erste Zeile nennt den Arbeitsordner.
+Dort a5.jsonl, a7.jsonl, summary.json und report.txt gemeinsam aufbewahren.
+
+```bash
+python3 -B experiments/adaptive/run-a6.py /pfad/zu/VoxelNexus /pfad/zu/a5.jsonl --a7
+python3 -B tests/verify-a7.py /pfad/zum/Arbeitsordner
+```
+
+Jeder Block im Textbericht beginnt mit Größe, Datentyp, Startformat und
+Last. Für beide Größen und beide Startformate jeder Klasse gibt es fünf
+Folgen mit je neun Schritten. Bei **Pendel** und **Grenze** wechseln in den
+ersten acht Zellen 3/5 bzw. 2/6 Markierungen. **Stabil** hat dort keine,
+**Vielfalt** acht mit Schachbrett im Rest. **Sprung** wechselt nach zwei
+Schritten von Stabil zu Vielfalt und nach vier weiteren zurück. Zusätzlich
+ändert sich die letzte Zelle. Masken verwenden 0/1, Materialien 1 und
+4294967295 sowie 1/2 am Ende. Die Materialbelegung bleibt konstant.
+Nach jedem Schritt werden alle Zellen und 1.024 Leseantworten (Seed 1098)
+gegen eine getrennte Referenz geprüft. Alle Varianten eines Blocks verwenden
+dieselben Eingaben. Der Prüfhelfer gleicht die Folgen über beide Startformate ab.
+
+**Fest** hält das Format. **A5** behält es bei fehlender Evidenz ebenfalls bei.
+Für die acht Kontrollen ersetzt nur die Modellentscheidung die A5-Auswahl.
+A6 prüft weiterhin Ziel, Version und Budgets. Bei abgewiesenem Wechsel oder
+Budgetverletzung gibt es keine A7-Wertung. Standardgrenzen wie bei A6.
+Das Modell berechnet pro Schritt 100 Einheiten für Binary oder Flex und
+100 + 10 × (4 − Markierungen) für Full. Die Prognose zieht für die Analyse
+eine Einheit und für Hin- und möglichen Rückweg je zwei ab. Die Regeln gelten
+nur für diese Modellwerte. Bei Gleichstand bleibt die Darstellung erhalten.
+
+* **Sofort** wechselt bei positivem Nettovorteil.
+* **S** verlangt mehr als 10 % der bisherigen Zugriffskosten aus Full und
+  mehr als 18 % zurück. **N** verlangt mehr als 12 Einheiten Nettovorteil.
+* **D** erlaubt den ersten Wechsel sofort, danach frühestens drei Schritte
+  nach dem letzten erfolgreichen Wechsel. Kombinationen fordern alle Regeln.
+
+Beispiel für 16³ uint32 ab FullUInt32 bei Sprung. Sofort wechselt in Schritt
+1, 3 und 7. SDN wechselt in 1, 4 und 7. Der um einen Schritt verspätete
+Rückwechsel kostet im Modell 40 zusätzliche Einheiten. Die Spalte „offen“
+zählt Schritte mit positivem Modellvorteil ohne Wechsel. Der Verlust vergleicht
+die ganze Folge nachträglich mit dem günstigsten Modellpfad ab demselben
+Start. Nur tatsächlich ausgeführte Wechsel kosten jeweils zwei Einheiten.
+Adaptive Pfade zahlen pro Schritt eine Analyse, Fest keine. Die Auswertung
+behält je Endformat die bisher kleinste Summe. Die unabhängige Prüfung
+rechnet alle 512 Pfade durch. Die Auswahl sieht keine künftigen Schritte.
+
+40 serielle Prozesse, je Block ein Prozess mit zehn Varianten in fester
+Reihenfolge. Pro Variante ein Aufwärmlauf und drei Messungen. Prozess-CPU
+(macOS) und verstrichene Zeit umfassen Aufbau, Änderungen, Lesen der acht
+Markierungen, ggf. Analyse und Wechsel einschließlich Zielprüfung, Zugriffe,
+Speicherabfrage und Freigabe. Der zusätzliche Sollabgleich bleibt separat.
+Der CPU-Abstand bezieht sich auf den kleinsten beobachteten Median im Block.
+summary.json enthält auch die vorzeichenbehafteten Abstände zu Fest und
+Sofort, Allokationen und gehaltene Bytes. Die höchste Schrittdauer ist eine
+Zeitspitze, die Chunk-Spitze schätzt Bytes einschließlich paralleler Quelle
+und Ziel. RSS gilt für den gemeinsamen Prozess. Reihenfolge, Messaufwand
+und Streuung begrenzen die Aussage. Das Modell bildet weder reale Kosten
+noch eine garantierte Einsparung ab.
+
 ## TGB-Profil VA2
 
 VA2 untersucht synthetische Zustände bei 50 cm pro TGB-Zelle. Es lädt keine

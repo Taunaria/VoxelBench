@@ -2,17 +2,19 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using taunaria.mathtoad.core.mathematics;
 using taunaria.voxelnexus.core.chunk;
 using VoxelBench;
 using static VoxelBench.A6;
 using Trace = VoxelBench.Trace;
 
+if (args.Length is not (6 or 7)) throw new ArgumentException("Argumentzahl");
 int edge = int.Parse(args[0]);
 string initial = args[1], mode = args[2];
 bool mask = initial is "FullBool" or "Binary";
 var budget = new A5.Scenario(long.Parse(args[3]), long.Parse(args[4]), Trace.Length);
-if (edge is not (8 or 16) || mode is not ("Fest" or "A5" or "Kontrolle") ||
+if (edge is not (8 or 16) || (args.Length == 7 ? mode != "A7" : mode is not ("Fest" or "A5" or "Kontrolle")) ||
     budget.HeldBytes <= 0 || budget.PeakBytes <= 0)
     throw new ArgumentException("Ungültiges Szenario.");
 
@@ -21,8 +23,9 @@ var training = samples.Where(s => A5.Seed(s.Pattern) == 1095).ToArray();
 bool smoke = table.Context.Profile == "a5-smoke-v1";
 int cells = edge * edge * edge;
 var size = new size3(edge, edge, edge);
-var edits = Terrain(edge, mask);
-const uint seed = 1097;
+string? scenario = args.Length == 7 ? args[6] : null;
+var edits = scenario == null ? Terrain(edge, mask) : A7.Sequence(edge, mask, scenario);
+uint seed = scenario == null ? 1097u : 1098u;
 var reads = Trace.Create(cells, "Read", mask, seed);
 var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { edits, reads })));
 
@@ -46,15 +49,23 @@ long Reserve(string format) => format switch
     _ => throw new InvalidDataException()
 };
 
-Trial Replay()
+// Darwin CLOCK_PROCESS_CPUTIME_ID. The separate reference checks are outside these spans.
+[DllImport("libSystem.dylib")]
+static extern long clock_gettime_nsec_np(int clock);
+long Cpu() => scenario == null ? 0 : clock_gettime_nsec_np(12);
+
+Trial Replay(string strategy)
 {
     var expected = new uint[cells];
     var actual = new uint[reads.Length];
     var rows = new List<Row>();
     long allocated = GC.GetAllocatedBytesForCurrentThread();
+    int lastChange = -A7.Dwell;
+    long cpuStart = Cpu();
     long start = Stopwatch.GetTimestamp();
     using var owner = new Owner(Create(initial));
     long setup = Stopwatch.GetTimestamp() - start;
+    long cpu = Cpu() - cpuStart;
     long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
     long checks = 0;
     for (int step = 0; step < edits.Length; step++)
@@ -65,24 +76,34 @@ Trial Replay()
         checks += Stopwatch.GetTimestamp() - check;
 
         allocated = GC.GetAllocatedBytesForCurrentThread();
+        cpuStart = Cpu();
         start = Stopwatch.GetTimestamp();
+        int spread = 0;
         owner.Access(store =>
         {
             foreach (var w in edit.Writes) store[w.Index] = w.Value;
+            if (scenario != null) spread = A7.Spread(store);
         });
         string source = owner.Format;
         long before = owner.Bytes;
         bool attempt = false;
         Result result = new("Fest", before);
-        if (mode != "Fest")
+        if (strategy != "Fest")
         {
             long version = owner.Version;
             var key = owner.Analyze();
             var choice = A5.Choose(key, budget, true, smoke, training);
-            attempt = mode == "Kontrolle" || choice.Switch;
+            string? hold = strategy switch
+            {
+                "Kontrolle" => null,
+                "A5" => choice.Switch ? null : choice.Reason,
+                _ => A7.Hold(strategy, source.StartsWith("Full", StringComparison.Ordinal), spread, step-lastChange)
+            };
+            attempt = hold == null;
             result = attempt
                 ? owner.TryChange(version, budget, Reserve(A5.Other(key)), Create, expected)
-                : new(choice.Reason, before);
+                : new(hold!, before);
+            if (result.Changed) lastChange = step;
         }
         owner.Access(store =>
         {
@@ -90,6 +111,7 @@ Trial Replay()
         });
         long held = owner.Bytes;
         long ticks = Stopwatch.GetTimestamp() - start;
+        cpu += Cpu() - cpuStart;
         bytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         check = Stopwatch.GetTimestamp();
@@ -104,16 +126,37 @@ Trial Replay()
 
         long peak = Math.Max(held, result.PeakBytes);
         rows.Add(new(edit.Name, source, owner.Format, attempt, result.Changed, result.Reason, ticks,
-            held, peak, held > budget.HeldBytes || peak > budget.PeakBytes));
+            held, peak, held > budget.HeldBytes || peak > budget.PeakBytes, spread));
     }
+    cpuStart = Cpu();
     start = Stopwatch.GetTimestamp();
     owner.Dispose();
     long cleanup = Stopwatch.GetTimestamp() - start;
-    return new(setup, cleanup, setup + rows.Sum(r => r.Ticks) + cleanup, checks, bytes, rows);
+    cpu += Cpu() - cpuStart;
+    return new(setup, cleanup, setup + rows.Sum(r => r.Ticks) + cleanup, checks, bytes, rows, cpu);
 }
 
-Replay(); // verified warm-up, no result emitted on a mismatch
-var trials = Enumerable.Range(0, 3).Select(_ => Replay()).ToArray();
+Trial[] Measure(string strategy)
+{
+    Replay(strategy); // verified warm-up, no result emitted on a mismatch
+    return Enumerable.Range(0, 3).Select(_ => Replay(strategy)).ToArray();
+}
+
+if (scenario != null)
+{
+    var variants = A7.Modes.Select(strategy => new { Mode = strategy, Trials = Measure(strategy) }).ToArray();
+    Console.WriteLine(JsonSerializer.Serialize(new
+    {
+        Edge = edge, Type = mask ? "bool" : "uint32", Start = initial, Scenario = scenario, Seed = seed,
+        Steps = edits, Reads = reads, TraceSha256 = hash, Budget = budget, Calibration = table.RawSha256,
+        A5Profile = table.Context.Profile, Environment.ProcessId, Runtime = RuntimeInformation.FrameworkDescription,
+        Stopwatch.Frequency, VerifiedCellsPerStep = cells, Variants = variants,
+        A7.Dwell, A7.Reserve, A7.Analysis, A7.Copy
+    }));
+    return;
+}
+
+var trials = Measure(mode);
 Console.WriteLine(JsonSerializer.Serialize(new
 {
     Edge = edge, Type = mask ? "bool" : "uint32", Start = initial, Mode = mode, Seed = seed,
@@ -123,8 +166,12 @@ Console.WriteLine(JsonSerializer.Serialize(new
 }));
 
 record Row(string Step, string Source, string Target, bool Attempt, bool Changed, string Reason,
-    long Ticks, long HeldBytes, long PeakBytes, bool OverBudget);
-record Trial(long SetupTicks, long CleanupTicks, long TotalTicks, long CheckTicks, long AllocatedBytes, List<Row> Rows);
+    long Ticks, long HeldBytes, long PeakBytes, bool OverBudget,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int Spread);
+record Trial(long SetupTicks, long CleanupTicks, long TotalTicks, long CheckTicks, long AllocatedBytes, List<Row> Rows,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    long CpuNs);
 
 sealed class Store<T>(string format, Chunk<T> value, Func<T, uint> read, Func<uint, T> write) : IStore where T : unmanaged
 {

@@ -10,6 +10,7 @@
     <Compile Include="../experiments/adaptive/A5.cs" Link="Adaptive/A5.cs" />
     <Compile Include="../experiments/adaptive/Conversion/Trace.cs" Link="Adaptive/Trace.cs" />
     <Compile Include="../experiments/adaptive/A6.cs" Link="Adaptive/A6.cs" />
+    <Compile Include="../experiments/adaptive/A7.cs" Link="Adaptive/A7.cs" />
     <InternalsVisibleTo Include="DynamicProbe" />
     <EmbeddedResource Include="Report.html" />
     <InternalsVisibleTo Include="VoxelBench.Tests" />
