@@ -202,6 +202,84 @@ jeweils auf die Originalbytes. Das Manifest enthält den B01-Manifesthash.
 A1 hält die Materialart konstant und prüft reproduzierbare Eingaben.
 Aus dieser Reihe allein folgt keine Leistungs- oder Umschaltschwelle.
 
+## Räumliche Verteilung A2
+
+Wie stark kann sich ein Würfel bei gleicher Belegung unterscheiden? Bei 8³ und
+50 % enthalten alle fünf Varianten genau 256 leere und 256 belegte Zellen.
+Eine kompakte Hälfte hat nur eine Trennfläche. Im Schachbrett unterscheiden
+sich alle Nachbarn, die eine Fläche teilen.
+
+| Muster | Wechsel X / Y / Z | Summe von 1.344 Paaren | Homogene Blöcke 2³ / 4³ / 8³ |
+| --- | ---: | ---: | ---: |
+| Compact | 64 / 0 / 0 | 64 | 64 / 8 / 0 |
+| Layers | 0 / 0 / 64 | 64 | 64 / 8 / 0 |
+| Scattered | 0 / 448 / 448 | 896 | 0 / 0 / 0 |
+| Random | 228 / 228 / 234 | 690 | 0 / 0 / 0 |
+| Checkerboard | 448 / 448 / 448 | 1.344 | 0 / 0 / 0 |
+
+Im Projektstamm nach dem Release-Build seriell ausführen. Spiele haben
+Vorrang. Für die Erzeugung zwei freie Namen wählen. Liegt eine geprüfte
+A1-Ausgabe bereits vor, ihren Namen anstelle von `basis` einsetzen und
+die erste Zeile überspringen.
+
+```bash
+dotnet run -c Release --no-build --project src -- a1 generate . basis
+dotnet run -c Release --no-build --project src -- a2 generate . basis struktur
+dotnet run -c Release --no-build --project src -- a2 verify . basis struktur
+# Optionaler unabhängiger Abgleich mit Python ab 3.9
+python3 -B tests/verify-a2.py artifacts/adaptive/basis artifacts/adaptive/struktur
+```
+
+Beide A2-Aufrufe melden 33 Fälle, 117 Varianten und denselben Manifesthash.
+Unter `MaskChanges8At50` stehen 64 und 1344. Die separate Kontrolle
+`FullControl` zeigt, warum Vollbelegung bei Materialien keine einheitlichen
+Werte garantiert. Je 256 Zellen enthalten Material 1 bzw. 16777217.
+In beiden Anordnungen sind alle Zellen belegt, daher bleibt `MaskChanges`
+bei 0. Die exakten Werte wechseln 64 bzw. 1344 Mal. Diese Kontrolle
+gehört nicht zur A1-Reihe mit nur einer Materialart.
+
+### A2-Format und Zählweise
+
+`artifacts/adaptive/struktur/manifest.json` bindet Version 1 über
+`A1ManifestSha256` an die geprüfte A1-Ausgabe und damit an B01.
+`Cases` referenziert mit `SourceId` den jeweiligen A1-Fall. Größen,
+tatsächliche Zellzahlen, Indexfolge, Leerwert und Kodierung bleiben
+erhalten. `Histogram` zählt alle vorkommenden Werte einschließlich
+der vorhandenen Nullen. Die Maske ergibt sich aus Material ungleich 0.
+`Mask` ist für Full&lt;bool&gt; und Binary, `Materials` für Full&lt;uint32&gt;
+und Flex&lt;uint32&gt; bestimmt. `MaterialControl` enthält die zwei
+zusätzlichen Varianten. Insgesamt entstehen 238 Nutzdateien.
+
+* **Compact** füllt die acht Teilwürfel rekursiv in der Reihenfolge
+  0 bis 7. Die Nummer ist 4x + 2y + z mit den jeweiligen Halbkoordinaten
+  0 oder 1. Bei 50 % ist die Hälfte mit x kleiner als die halbe Kante belegt.
+* **Layers** füllt in aufsteigender Indexfolge ganze XY-Schichten und
+  gegebenenfalls einen Rest.
+* **Scattered** verteilt die Zellen reihum auf die Teilwürfel
+  0, 7, 3, 4, 5, 2, 6, 1. Innerhalb jedes Teilwürfels gilt dieselbe Regel.
+  Bei hoher Dichte sind dadurch auch die verbleibenden Lücken verteilt.
+* **Random** übernimmt die A1-Anordnung mit Seed 1092 unverändert.
+* **Checkerboard** belegt die Zellen mit geradem x + y + z und setzt
+  genau 50 % voraus. Sonst ist `MaskCheckerboardApplicable` falsch.
+  Die Materialkontrolle nutzt die Parität nur für die zwei Materialarten.
+
+Identische Zellfolgen eines Falls stehen einmal mit weiteren Namen unter
+`Aliases`. Alle Varianten müssen die exakten Werthäufigkeiten erhalten.
+`Structure` zählt innere Flächenpaare je Achse einmal, ohne Randumbruch.
+`ValueChanges` ist die Summe aus Wechseln zwischen leer und belegt
+(`MaskChanges`) und Wechseln zwischen verschiedenen belegten Materialien
+(`MaterialChanges`). `Levels` zerlegt das Volumen ab dem Ursprung in
+disjunkte Blöcke mit Kanten 2, 4, … bis zur ganzen Kante. Es zählt alle
+Blöcke, leere Blöcke und homogene Blöcke nach Maske und exaktem Wert.
+Leere Blöcke sind in beiden Homogenitätszahlen enthalten.
+
+`verify` prüft B01 und A1 erneut und vergleicht sämtliche A2-Dateien
+einschließlich der Zellreihenfolge und des Manifests bytegenau. Fehler
+führen zu Exitcode 1. Bestehende Ziele werden nicht überschrieben.
+Vor einer späteren Wertung jede Darstellung positionsgenau gegen die
+passende Eingabe prüfen. Die Strukturzahlen beschreiben weder tatsächliche
+Flex-Knoten noch eine Leistungs- oder Umschaltschwelle.
+
 ## Unity-Selbsttest
 
 Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht

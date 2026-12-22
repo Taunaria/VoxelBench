@@ -49,14 +49,14 @@ internal static class A1
         return (mask, materials);
     }
 
-    private record Input(string Type, string Path, int Bytes, string Sha256);
-    private record Case(string Id, int Edge, int Cells, int TargetPercent, int Occupied,
+    internal record Input(string Type, string Path, int Bytes, string Sha256);
+    internal record Case(string Id, int Edge, int Cells, int TargetPercent, int Occupied,
         decimal ActualPercent, int Empty, Input Mask, Input Materials);
 
-    private static Dictionary<string, byte[]> Files(out int caseCount)
+    internal static Dictionary<string, byte[]> Files(out List<Case> cases)
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var cases = new List<Case>();
+        cases = [];
         Input Add(string type, string name, byte[] data)
         {
             files.Add(name, data);
@@ -77,7 +77,6 @@ internal static class A1
             }
         }
 
-        caseCount = cases.Count;
         var manifest = new
         {
             Dataset = "A1", Version = 1, B01ManifestSha256 = B01.Reference().Hash, Seed,
@@ -94,7 +93,7 @@ internal static class A1
         return files;
     }
 
-    internal static void Verify(string directory, IReadOnlyDictionary<string, byte[]> expected)
+    internal static void Verify(string directory, IReadOnlyDictionary<string, byte[]> expected, string dataset = "A1")
     {
         // Compare all bytes including the high bytes of each material, even if hashes were updated.
         foreach (string path in Directory.EnumerateFileSystemEntries(directory))
@@ -105,17 +104,19 @@ internal static class A1
             var file = new FileInfo(Path.Combine(directory, name));
             if (!file.Exists || file.Length != bytes.Length ||
                 !File.ReadAllBytes(file.FullName).AsSpan().SequenceEqual(bytes))
-                throw new InvalidDataException($"Fehlende oder abweichende A1-Daten in {name}.");
+                throw new InvalidDataException($"Fehlende oder abweichende {dataset}-Daten in {name}.");
         }
     }
 
-    public static string Run(string root, string name, bool generate)
+    internal static string DirectoryFor(string root, string name)
     {
         if (name.Length == 0 || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
             throw new ArgumentException("Als Name sind nur A-Z, a-z, 0-9, - und _ erlaubt.");
-        B01.Verify(root);
-        string directory = Path.Combine(root, "artifacts", "adaptive", name);
-        var files = Files(out int count);
+        return Path.Combine(root, "artifacts", "adaptive", name);
+    }
+
+    internal static void PublishOrVerify(string directory, Dictionary<string, byte[]> files, bool generate, string dataset)
+    {
         if (generate)
         {
             if (Path.Exists(directory)) throw new IOException("Ziel existiert bereits. Bitte neuen Namen wählen.");
@@ -124,7 +125,7 @@ internal static class A1
             try
             {
                 foreach (var (path, data) in files) File.WriteAllBytes(Path.Combine(staging, path), data);
-                Verify(staging, files);
+                Verify(staging, files, dataset);
                 Directory.Move(staging, directory);
             }
             finally
@@ -132,11 +133,19 @@ internal static class A1
                 if (Directory.Exists(staging)) Directory.Delete(staging, true);
             }
         }
-        else Verify(directory, files);
+        else Verify(directory, files, dataset);
+    }
+
+    public static string Run(string root, string name, bool generate)
+    {
+        string directory = DirectoryFor(root, name);
+        B01.Verify(root);
+        var files = Files(out var cases);
+        PublishOrVerify(directory, files, generate, "A1");
 
         return JsonSerializer.Serialize(new
         {
-            Dataset = "A1", Cases = count, Inputs = count * 2, Seed,
+            Dataset = "A1", Cases = cases.Count, Inputs = cases.Count * 2, Seed,
             ManifestSha256 = Hash(files[Manifest]), Path = System.IO.Path.GetFullPath(Path.Combine(directory, Manifest))
         });
     }
