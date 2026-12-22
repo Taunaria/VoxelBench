@@ -19,7 +19,7 @@ internal record Catalog(List<ReportRun> Runs, List<string> Issues);
 
 internal static class HtmlReport
 {
-    private static readonly string[] Folders = ["runs", "chunks", "matrices", "long-pilots", "long-matrices", "memory", "a3", "a4"];
+    private static readonly string[] Folders = ["runs", "chunks", "matrices", "long-pilots", "long-matrices", "memory", "a3", "a4", "m6"];
 
     public static string Write(string root, string output)
     {
@@ -67,6 +67,7 @@ internal static class HtmlReport
                     var run = folder switch
                     {
                         "runs" => Conversions(dir),
+                        "m6" => M6.Results.ForHtml(dir),
                         "a4" => A4.ForHtml(dir),
                         "a3" => A3.ForHtml(dir),
                         "memory" => Memory(dir),

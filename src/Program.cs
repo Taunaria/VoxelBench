@@ -30,6 +30,7 @@ if (args is ["m4"])
     return 0;
 }
 
+bool m6 = args is ["m6"] or ["m6-probe", _, _];
 bool m5 = args is ["m5"] or ["m5", "verify", _];
 bool va2 = args is ["va2", "smoke" or "matrix", "1" or "2" or "3" or "4" or "5", ..] &&
     (args.Length == 3 || (args.Length == 4 && args[1] == "matrix"));
@@ -46,7 +47,7 @@ bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!m5 && !va2 && !chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !a3 && !a4 && !a5 && !player)
+if (!m6 && !m5 && !va2 && !chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !a3 && !a4 && !a5 && !player)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench m1");
@@ -54,6 +55,7 @@ if (!m5 && !va2 && !chunks && !matrix && !conversions && !memory && !html && !b0
     Console.Error.WriteLine("        VoxelBench m3");
     Console.Error.WriteLine("        VoxelBench m4");
     Console.Error.WriteLine("        VoxelBench m5 [verify <seam.json>]");
+    Console.Error.WriteLine("        VoxelBench m6");
     Console.Error.WriteLine("        VoxelBench va2 smoke|matrix <1..5> [Welt bei matrix]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
     Console.Error.WriteLine("        VoxelBench memory <memory.jsonl>");
@@ -71,6 +73,23 @@ if (!m5 && !va2 && !chunks && !matrix && !conversions && !memory && !html && !b0
 
 try
 {
+    if (m6)
+    {
+        if (args.Length == 1)
+        {
+            string path = Archive.M6Smoke("artifacts/m6");
+            Console.WriteLine(File.ReadAllText(path));
+            Console.WriteLine(Path.GetFullPath(path));
+        }
+        else
+        {
+            if (!Enum.TryParse<VoxelBench.M6.Variant>(args[1], out var kind) || !Enum.IsDefined(kind) ||
+                !int.TryParse(args[2], out int series) || series is < 1 or > 5)
+                return 2;
+            Console.WriteLine(JsonSerializer.Serialize(VoxelBench.M6.Probe.Run(kind, series)));
+        }
+        return 0;
+    }
     if (m5)
     {
         if (args.Length == 1)
@@ -129,7 +148,7 @@ try
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                           or JsonException or ArgumentException)
 {
-    Console.Error.WriteLine($"{(m5 ? "M5" : va2 ? "VA2" : a2 ? "A2" : a1 ? "A1" : b01 ? "B01" : html ? "Bericht" : "Import")} fehlgeschlagen: {ex.Message}");
+    Console.Error.WriteLine($"{(m6 ? "M6" : m5 ? "M5" : va2 ? "VA2" : a2 ? "A2" : a1 ? "A1" : b01 ? "B01" : html ? "Bericht" : "Import")} fehlgeschlagen: {ex.Message}");
     return 1;
 }
 
@@ -137,6 +156,8 @@ namespace VoxelBench
 {
     internal static class Archive
     {
+        internal static string M6Smoke(string root) => Publish(root, M6.Smoke.Export);
+
         internal static string Seam(string root) => Publish(root, Spatial.M5Seam.Export);
 
         public static string Import(string input, string root, string? configuration = null, string? ram = null)

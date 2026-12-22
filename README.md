@@ -345,6 +345,96 @@ Umformatierung führt zu Exitcode 1. Der Versuch bewertet keine Leistung.
   Sie prüfen auch negative Koordinaten, Lücken, Doppelzählung, die Rückrichtung
   und lokale Änderungen gegen eine vollständige Neuberechnung.
 
+## M6 · Gleiche Welt, andere Speicherform
+
+Auf einem freien Mac nach dem Release-Build im Repository-Stamm ausführen.
+Die beiden Befehle laufen nacheinander. Der erste startet ausschließlich
+einen Smoke-Lauf. Der zweite erstellt den lokalen P6-Bericht ohne Messung.
+
+```bash
+dotnet run -c Release --no-build --project src -- m6
+dotnet run -c Release --no-build --project src -- report artifacts artifacts/m6.html
+```
+
+Der erste Aufruf meldet bei Erfolg **M6 OK · 8 Varianten** und den Pfad zur
+`report.txt`. Unter `artifacts/m6/<Import-ID>/` liegen zudem die Rohwerte
+`raw.json`, der M5-Nachweis `seam.json` und die P6-Zusammenfassung
+`summary.json`. Zum Übertragen den vollständigen Ordner unter `m6/` der
+Zielarchivwurzel ablegen und diese als erstes Argument von `report` verwenden.
+Unter **M6 · Smoke** im HTML-Bericht die Messgröße wechseln. Für die
+Speicherfrage „Gehalten“ in B/Welt, für die Zugriffszeit „Zeit“ in ns/Auftrag
+wählen. Die Spalte SD zeigt die Stichprobenstandardabweichung über fünf Starts.
+Einträge mit k.A. sind unbekannt. Die Auswertung prüft Prozessfolge,
+Vollständigkeit, Modelle, M5-Export und Prüfsummen gegen die feine Referenz.
+Sie berechnet die Zusammenfassung aus den Rohwerten neu und weist Abweichungen
+aus. Nur vertrauenswürdige Archive verwenden.
+
+### Was gleich bleibt
+
+Zwei Würfel mit je 4 m Kantenlänge umfassen 128 m³. Auf dem 0,5-m-Raster
+sind das 16 × 8 × 8 Adressen, x von −8 bis 7, y und z von 0 bis 7.
+Links beginnt das Gelände mit Material 7, rechts mit 9. Die Basismaske
+ist überall falsch. Sie ist bei den Kontrollen konstant und im M4-Speicher
+als eigene Schicht vorhanden. Landwirtschaft (Farm16), Gebäude (UInt16),
+Aushöhlung und optionale Maske bleiben immer fein. Ein grober Wert wird
+stets vollständig ersetzt. Es gibt keine impliziten Ausnahmen im Gelände.
+Gezielte Ausnahmen entstehen als Beiträge der getrennten Feinschichten.
+Ihre Kapazität ist bereits bei leerer Welt reserviert.
+
+| Variante | Wozu der Vergleich dient | Terrain in B |
+| --- | --- | ---: |
+| Fine | Durchgehend fein, Byte, X zuerst | 1024 |
+| Wide | Wie Fine mit UInt16 für dasselbe Material | 2048 |
+| ZFirst | Wie Fine mit Z zuerst | 1024 |
+| Grid1m / Grid2m / Grid4m | Wie Fine mit größerer Geländevoxel-Kante | 128 / 16 / 2 |
+| Map2m | M1-Adresse und M2-Wörterbuch, gleiche Feinschichten wie Grid2m | 16 |
+| Overlay2m | M3 und M4 mit 16 Regionen und je sieben typisierten Chunks | 16 |
+
+Grid2m speichert 64-mal weniger Geländewerte als Fine. Der Effekt auf die
+gesamte Welt hängt auch von den Feinschichten und dem Index ab. Map2m und
+Overlay2m zeigen die Kosten kompletter Implementierungen. Beide verändern
+mehrere Faktoren. Für einzelne Ursachen die ersten sechs Kontrollen verwenden.
+
+### Zugriffe und Grenzen der Messung
+
+Jede Folge umfasst 128 verschiedene Adressen. Sequential durchläuft die erste
+XY-Ebene, Random mischt alle Adressen mit Seed 1150 und nimmt die ersten 128.
+Boundary wechselt zwischen beiden Seiten von x = 0. Write setzt die feinen
+Beiträge, Read liest alle Schichten und die sichtbare Oberfläche. Paint ersetzt
+je Auftrag das Gelände des zugehörigen 4-m-Würfels, also 512 feine Werte.
+Remove löscht nur die feinen Beiträge und legt den aktuellen Grundwert frei.
+Face fragt bei Boundary einmal die 16 Teilflächen einer 2-m-Seite in Richtung
++X mit M5 ab. Die Bezugsgröße ist jeweils ein solcher Auftrag. Keine Zeit
+für einen ganzen Würfel mit der für eine Einzeladresse gleichsetzen.
+
+Pro Variante und Folge prüft ein Aufwärmdurchgang alle Antworten vor der
+Zeitnahme. Eine unabhängige feine Erwartung kontrolliert auch verdeckte Daten,
+Masken und die Zustände nach jeder Phase. Die Messung schließt den Zugriff
+und bei Read die Ablage im vorbereiteten Antwortpuffer ein. Eingabeerzeugung,
+Kontrollen, Hashbildung und Rücksetzen liegen außerhalb. Der SHA-256 umfasst
+die geordnete Adressfolge und sämtliche Werte inklusive sichtbarer Oberfläche.
+Das zusätzliche Originalbeispiel aus M5 prüft auch den fehlenden Nachbarn.
+
+Das Profil `m6-v1` startet 5 × 8 Prozesse seriell und kehrt die Reihenfolge
+in jeder zweiten Serie um. Die stufenweise JIT-Kompilierung ist für die
+Messprozesse ausgeschaltet. Die Speicherprüfung übernimmt aus P5 die
+64 Kontrollarrays, den Leeraufruf und die Plausibilitätsgrenze von 5 %.
+Nach Speicherbereinigung werden 0, 8, 16 und wieder 0 lebende Welten
+verglichen, getrennt für 0, 1 und 128 Änderungen an der Grenze. Die Differenz
+von 0 zu 16 geteilt durch 16 schätzt die zusätzlich gehaltenen verwalteten
+Bytes je Welt. Geteilte Daten fallen aus der Differenz heraus.
+Das Indexmodell zählt reservierte Schlüssel, Verweise, Hashwerte, Verkettung
+und Buckets ohne Objektköpfe und Ausrichtung. Die Prozessspitze unter macOS
+kommt aus `/usr/bin/time -l`. Diese Größen nicht zum Heap addieren.
+
+Aufbauallokationen enthalten Befüllung und Änderungen. Beim Zugriff sind alle
+dauerhaften Speicherplätze vorab belegt. Adressobjekte und das verworfene
+Flächenergebnis bleiben nach der Auswertung außerhalb der Welt. Daher sind
+hier sämtliche im Messintervall auf dem aktuellen Thread allokierten Bytes
+temporär. Die beiden Spalten überlappen vollständig. Sie geben weder die
+gleichzeitige Spitze noch native Allokationen an. Die kurzen Einzelmessungen
+können stark streuen und erlauben keine Leistungsfreigabe.
+
 ## Referenz B01
 
 B01 enthält die Eingaben und Sollwerte der zwölf P3-Fälle für andere

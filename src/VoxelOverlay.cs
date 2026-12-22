@@ -60,6 +60,8 @@ internal sealed class VoxelOverlay
     private const int Terrain = 1, Building = 2, Cut = 3, BaseMask = 4, MaskPresent = 5, MaskValue = 6, Farm = 7;
     private readonly TypedVoxelStore store = new();
 
+    internal int ChunkSlots => store.ChunkSlots;
+
     internal void AddRegion(FineCell origin)
     {
         store.AddChunk(Coarse, origin, Terrain, Payload.Terrain);

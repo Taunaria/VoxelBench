@@ -138,7 +138,7 @@ function notes(parent,run,rows){
 function origin(parent,run){
   const box=add(parent,"details");
   add(box,"summary",run.Profile+" · "+utc(run)+" · "+run.Id.slice(0,8)+" · "+run.Imports.length+(run.Imports.length===1?" Import":" Importe"));
-  for(const line of [run.Hardware,run.Runtime,"VoxelNexus "+run.Revision,run.Method,"Lauf "+run.Id,
+  for(const line of [run.Hardware,run.Runtime,(mode(run)==="M6"?"VoxelBench ":"VoxelNexus ")+run.Revision,run.Method,"Lauf "+run.Id,
       "Rohdaten SHA-256 "+run.Hash,...run.Imports]) add(box,"p",line,"muted");
 }
 byId("pending").hidden=runs.some(r=>r.Profile==="P4 · Langmessung");
@@ -177,7 +177,7 @@ function show(run,row,measure){
   byId("heading").textContent=key(row);
   add(parent,"b",run.Profile+" · "+utc(run),"tag");
   add(parent,"p",run.Hardware+" · "+run.Runtime,"muted");
-  add(parent,"p","VoxelNexus "+run.Revision+" · Seed "+row.Seed,"muted");
+  add(parent,"p",(mode(run)==="M6"?"VoxelBench ":"VoxelNexus ")+run.Revision+" · Seed "+row.Seed,"muted");
   const pair=run.Rows.filter(x=>key(x)===key(row)&&x.Seed===row.Seed&&
     (mode(run)!=="P0"||row.Detail===x.Detail));
   notes(parent,run,pair);
@@ -235,10 +235,11 @@ function section(run,rows){
   selector.setAttribute("aria-label","Messgröße "+run.Profile);
   const choices=unique(rows.flatMap(r=>r.Metrics.map(metric)));
   choices.forEach(name=>selector.add(new Option(name,name)));
-  const preferred=choices.find(name=>name.startsWith("Gehalten")&&name.endsWith("B/Chunk"));
+  const preferred=choices.find(name=>name.startsWith("Gehalten")&&name.endsWith(mode(run)==="M6"?"B/Welt":"B/Chunk"));
   if(preferred) selector.value=preferred;
   add(block,"p",run.Hardware+" · "+run.Runtime+" · Revision "+run.Revision.slice(0,10),"muted");
-  const hints={A4:"Gleiche Zugriffsfolge je Richtung · Hin und zurück enthält die Belegungsprüfung. Smoke liefert keine Wechselgrenze.",
+  const hints={M6:"128 m³ · gleiche Werte · Heap geschätzt · Smoke ohne Leistungsfreigabe",
+    A4:"Gleiche Zugriffsfolge je Richtung · Hin und zurück enthält die Belegungsprüfung. Smoke liefert keine Wechselgrenze.",
     A3:"Alternative / Full · unter 1 braucht die Alternative weniger Speicher. Keine Umschaltschwelle.",
     P0:"Full/Flex · Diagnose ohne Leistungswertung",P1:"Nur ein Paar gemessen · elf Lücken",
     P3:"Kurze Diagnose · keine Leistungsrangfolge",P5:"Fünf Reihen · gehaltene Bytes geschätzt · Aufbau und Zugriffe separat",

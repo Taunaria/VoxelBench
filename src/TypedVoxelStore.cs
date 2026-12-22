@@ -87,6 +87,8 @@ internal sealed class TypedVoxelStore
         return block;
     }
 
+    internal int ChunkSlots => blocks.EnsureCapacity(0);
+
     internal bool ContainsChunk(CellAddress a) => blocks.ContainsKey((a.Grid, a.Layer, a.Chunk));
 
     private Block At(CellAddress a) => blocks[(a.Grid, a.Layer, a.Chunk)];

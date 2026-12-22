@@ -18,5 +18,8 @@ internal sealed class VoxelStore<T> where T : unmanaged
         set => chunks[(address.Grid, address.Layer, address.Chunk)][address.Local] = value;
     }
 
+    internal int ChunkSlots => chunks.EnsureCapacity(0);
+    internal int CellSlots => chunks.Values.Sum(cells => cells.EnsureCapacity(0));
+
     internal int WrittenCells => chunks.Values.Sum(cells => cells.Count);
 }
