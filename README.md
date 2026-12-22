@@ -532,6 +532,62 @@ exklusiven freien Zeitfenster. Alte A4-Dateien haben keine unabhängige Prüffol
   trennt Fehlwechsel, verpasste Wechsel, Budgetverletzungen und Lücken. Die
   Kosten der Analyse können auch bei optimalem Format zu Mehrzeit führen.
 
+## Dynamische Wechsel A6
+
+Der isolierte .NET-Prototyp spielt dieselben sieben Änderungen je Startformat
+und Größe durch. **Fest** behält das Format. **A5** wertet die Auswahl vor
+den nächsten 1.024 Lesezugriffen mit möglichem Rückweg aus. Bei A5-Smoke
+bleibt das Format erhalten. **Kontrolle** führt dieselbe Analyse aus und
+fordert danach immer das Gegenformat an. Bei ausreichendem Budget zeigt
+der Bericht 7/7 Wechsel je Folge, davon drei zurück zum Startformat.
+0/0 bedeutet, dass es keinen Versuch gab. Die Kontrolle ist ein Funktionstest.
+
+### Serieller Kurzlauf auf einem freien Mac
+
+Voraussetzungen sind ein frischer Release-Build wie im Schnellstart, Python
+ab 3.10, der lokale VoxelNexus-Klon mit dem B01-Commit und die Rohdatei des
+A5-Kurzlaufs. Vorab Last prüfen und bei konkurrierenden Builds verschieben.
+Der Starter prüft B01 und baut die Probe mit einer temporären Kopie des
+fixierten Quellstands. Die erste Zeile nennt den temporären Arbeitsordner,
+die letzte den Textbericht. Für spätere Vergleiche die vier Ergebnisdateien
+a5.jsonl, a6.jsonl, summary.json und report.txt gemeinsam lokal aufbewahren.
+
+```bash
+python3 -B experiments/adaptive/run-a6.py /pfad/zu/VoxelNexus /pfad/zu/a5.jsonl
+python3 -B tests/verify-a6.py /pfad/zum/Arbeitsordner
+```
+
+* Je 8³ und 16³ werden Schichten aufgebaut, ein Tunnel gegraben und ein
+  kugelförmiger Bereich am Rand entfernt. Vier weitere Schritte verändern
+  dieselben Zellen an der Wortgrenze 63/64 und am letzten Index. Masken
+  bleiben bei FullBool/Binary. FullUInt32/Flex erhalten auch den Wechsel
+  von 1 auf 4294967295 bei gleicher Belegung. Jeder Schritt endet mit der
+  Prüfung aller Leseantworten (Seed 1097) und aller Zellen gegen ein
+  separates dichtes Array. Die Rohdatei enthält Schreib- und Lesefolgen.
+* Nur der serielle Besitzer darf zwischen abgeschlossenen Zugriffen
+  wechseln. Die Kopie erfolgt direkt über Zellzugriffe. Nach Prüfung von
+  Format, Größe, Budget, Daten, Abbruch und Version übernimmt er das Ziel
+  und löst den Verweis auf die Quelle. Bei Ablehnung bleibt der letzte
+  Schreibstand erhalten. Die Speicherbereinigung bestimmt den Zeitpunkt
+  der tatsächlichen Freigabe. Kein Test paralleler Spielzugriffe.
+* Die Beispielgrenzen `--held 524288 --peak 1048576` gelten in Bytes für
+  die geschätzten Chunk-Daten nach dem Tausch bzw. für Quelle und Ziel
+  zusammen. Vorab werden je dichtem oder gepacktem Ziel die Nutzdaten
+  plus 512 B reserviert, bei Flex rechnerisch 512 B je möglichem Baumknoten
+  bis zu den 2³-Blättern. Diese vorsichtige Schätzung kann auch einen
+  passenden Wechsel ablehnen. Nach dem Kopieren zählt das VoxelNexus-Modell.
+  Die Grenzen beschränken weder normale Schreibzugriffe noch Prozessspeicher.
+  Bereits überschrittene Grenzen bleiben im Bericht sichtbar.
+* 24 serielle Prozesse mit je einem geprüften Aufwärmdurchgang und drei
+  gemessenen Wiederholungen. Gesamtzeit umfasst Aufbau, Schritte mit
+  Speicherermittlung, ggf. Analyse, Kopie und Zielprüfung, Lesen und
+  abschließendes Loslassen. Der zusätzliche Sollabgleich ist separat.
+  Die höchste Schrittzeit stammt aus allen drei Wiederholungen.
+  Thread-Allokationen enthalten auch temporäre Messobjekte. Die
+  Prozessspitze (RSS) enthält zusätzlich Start, A5-Import, Aufwärmen
+  und Referenzdaten. Fehlende RSS-Werte erscheinen als k.A.
+  Der Kurzlauf liefert keine belastbare Leistungswertung.
+
 ## Unity-Selbsttest
 
 Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht

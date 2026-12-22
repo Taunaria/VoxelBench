@@ -27,7 +27,7 @@ internal static class A5
         _ => throw new InvalidDataException("Unbekanntes A5-Muster.")
     };
 
-    private static string Other(Features key) => (key.Type, key.From) switch
+    internal static string Other(Features key) => (key.Type, key.From) switch
     {
         ("bool", "FullBool") => "Binary",
         ("bool", "Binary") => "FullBool",
@@ -130,18 +130,24 @@ internal static class A5
         return rows.ToArray();
     }
 
-    internal static string Export(string directory, Scenario limits)
+    internal static (A4.Table Table, Measurement[] Samples) Read(string path)
     {
         var samples = new List<Measurement>();
-        var table = A4.Read(Path.Combine(directory, "a5.jsonl"), (trial, result) =>
+        var table = A4.Read(path, (trial, result) =>
         {
             var p = trial.Probe;
             var key = new Features(result.Input.Type, p.Edge, p.Occupied, p.Changes!.Value, p.Source, p.Workload);
             samples.Add(new(result.Pattern, p.InputSha256, p.TraceSha256, key, result.Forward, result.Back,
                 p.Frequency, p.Samples));
         });
+        return (table, samples.ToArray());
+    }
+
+    internal static string Export(string directory, Scenario limits)
+    {
+        var (table, samples) = Read(Path.Combine(directory, "a5.jsonl"));
         bool smoke = table.Context.Profile == "a5-smoke-v1";
-        var rows = Simulate(samples.ToArray(), limits, smoke);
+        var rows = Simulate(samples, limits, smoke);
         var counts = rows.GroupBy(r => r.Verdict).ToDictionary(g => g.Key, g => g.Count());
         var summary = new
         {
