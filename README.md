@@ -155,6 +155,73 @@ Adresse für beide Schreibzugriffe.
   Räumliche Atomarität gibt keine Garantie für parallele Zugriffe.
   Die Tabelle prüft die Zuordnung und erlaubt keine Leistungsbewertung.
 
+## M3 · Typisierte Voxel im selben Speicher
+
+Der Laborbefehl `m3` schreibt fünf Chunks mit je 32³ Zellen auf getrennten
+Ebenen in ein Speicherabbild und lädt es neu. Alle Ebenen verwenden dasselbe
+2-m-Raster. Nach dem Release-Build im Repository-Stamm ausführen.
+
+```bash
+dotnet run -c Release --no-build --project src -- m3
+dotnet test VoxelBench.slnx -c Release --no-build -m:1 --filter FullyQualifiedName~TypedVoxelStoreTests
+```
+
+Der Schreibzugriff bei Basisindex (3, 3, 3) trifft den ersten Voxel jeder
+Ebene. Nach dem Laden müssen alle 64 Basisadressen je Ebene denselben
+vollständigen Wert liefern. Die Zelle bei (4, 0, 0) bleibt leer. Die CLI
+vergleicht auch die Bytes nach erneutem Speichern und prüft die Gesamtlänge.
+
+| Schema v1 | Nutzdaten (B) | Abstand (B/Zelle) | Füllbytes/Zelle | Kopf (B) | Treffer nach Laden |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Terrain | 32768 | 1 | 0 | 60 | 64 |
+| Building | 65536 | 2 | 0 | 61 | 64 |
+| Farm8 | 98304 | 3 | 0 | 62 | 64 |
+| Mask | 32768 | 1 | 0 | 60 | 64 |
+| Farm16 | 131072 | 4 | 0 | 63 | 64 |
+
+```text
+M3 OK · 360448 B Nutzdaten + 314 B Metadaten = 360762 B
+Feuchte nach Laden · Farm8 255 · Farm16 256
+```
+
+### Adresse, Typ und Leerwert
+
+`TypedVoxelStore.AddChunk` registriert pro Raster, Ebene und Chunk genau
+ein Schema. `Read<T>` und `Write<T>` verwenden die vollständige Adresse aus
+`SpatialGrid.Locate` wie in M2. Für feinere Änderungen ist ein eigenes
+feineres Raster erforderlich. Bei fehlendem Chunk folgt eine
+`KeyNotFoundException`, bei unpassendem Typ eine `InvalidOperationException`
+vor jeder Änderung. Auch gleich breite Typen sind nicht austauschbar.
+
+| ID | Name | Felder in Speicherreihenfolge | Leerwert |
+| ---: | :--- | :--- | :--- |
+| 1 | Terrain | Material (Byte) | 0 |
+| 2 | Building | Gebäude (UInt16) | 0 |
+| 3 | Farm8 | Bodentyp, Status, Feuchte (je Byte) | (0, 0, 0) |
+| 4 | Mask | bool als Byte 0 oder 1 | false |
+| 5 | Farm16 | Bodentyp und Status (je Byte), Feuchte (UInt16) | (0, 0, 0) |
+
+Feuchte ist ein synthetischer Rohwert. 256 bleibt mit Farm16 erhalten.
+Eine Umwandlung zwischen den beiden Schemata findet nicht statt.
+
+### Kosten und Grenzen der Laborreferenz
+
+- Die dichten Arrays enthalten einen Wert pro Voxel. Der Abstand im Array
+  kommt aus `Unsafe.SizeOf<T>()`. Die Differenz zur Summe der Feldbreiten
+  sind Füllbytes. Die Maske verwendet ein volles Byte pro Zelle.
+- Das Laborabbild beginnt mit `VBM3` und der Chunkanzahl (zusammen 8 B).
+  Die Reihenfolge folgt Ebene, Schritt, Ausdehnung und Chunkindex, je
+  Tripel X/Y/Z. Jeder Chunk speichert Ausdehnung und Ursprung in
+  Basisschritten (6 × 8 B), Ebene (4 B), Schritt, Typkennung und Version
+  (je 1 B), Nutzdatenlänge (4 B) und den codierten Leerwert (1–4 B).
+  Danach folgen die Felder ohne Füllbytes, X läuft am schnellsten.
+  Mehrbytewerte verwenden Little Endian. Laden erzeugt einen neuen Speicher.
+- Die Metadatenzahl gilt nur für das Abbild. Index, Objektköpfe, temporäre
+  Kopien und Heap-Verbrauch sind darin nicht enthalten. Die Strukturprüfung
+  erkennt keine beliebigen Änderungen an gültigen Werten. Das Format dient
+  ausschließlich dem Laborvergleich mit vertrauenswürdigen Daten im Speicher.
+  Es gibt keine Migration, Leistungswertung oder Änderung an B01.
+
 ## Referenz B01
 
 B01 enthält die Eingaben und Sollwerte der zwölf P3-Fälle für andere

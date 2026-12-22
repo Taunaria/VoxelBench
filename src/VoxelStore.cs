@@ -7,17 +7,7 @@ internal sealed class VoxelStore<T> where T : unmanaged
 
     internal void AddChunk(SpatialGrid grid, FineCell origin, int layer = 0)
     {
-        var address = grid.Locate(origin, layer);
-        if (address.Local != default || address.Origin != origin)
-            throw new ArgumentException("Expected an aligned chunk origin.", nameof(origin));
-
-        // The entire chunk, including its last half-metre position, must be addressable.
-        checked
-        {
-            _ = origin.X + (grid.SpanX - 1);
-            _ = origin.Y + (grid.SpanY - 1);
-            _ = origin.Z + (grid.SpanZ - 1);
-        }
+        var address = grid.ChunkStart(origin, layer);
         chunks.Add((grid, layer, address.Chunk), new());
     }
 

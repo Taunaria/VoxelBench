@@ -55,6 +55,22 @@ internal sealed record SpatialGrid
         return new(this, layer, new(cx, cy, cz), new(x, y, z));
     }
 
+    internal CellAddress ChunkStart(FineCell origin, int layer)
+    {
+        var address = Locate(origin, layer);
+        if (address.Local != default || address.Origin != origin)
+            throw new ArgumentException("Expected an aligned chunk origin.", nameof(origin));
+
+        // The entire chunk, including its last half-metre position, must be addressable.
+        checked
+        {
+            _ = origin.X + (SpanX - 1);
+            _ = origin.Y + (SpanY - 1);
+            _ = origin.Z + (SpanZ - 1);
+        }
+        return address;
+    }
+
     private (long Chunk, long Local) Split(long value, long span)
     {
         // LandscapeGridChunk's floor division, extended to all three axes.
