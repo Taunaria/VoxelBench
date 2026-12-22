@@ -280,6 +280,90 @@ Vor einer späteren Wertung jede Darstellung positionsgenau gegen die
 passende Eingabe prüfen. Die Strukturzahlen beschreiben weder tatsächliche
 Flex-Knoten noch eine Leistungs- oder Umschaltschwelle.
 
+## Speichervergleich A3
+
+A3 vergleicht pro A2-Anordnung die Maske in Full&lt;bool&gt; und Binary
+sowie die Materialien in Full&lt;uint32&gt; und Flex&lt;uint32&gt;. Ein Faktor
+unter 1 bedeutet für die gewählte Messgröße einen kleineren Wert der
+Alternative. Die beiden voll belegten Materialkontrollen zählen separat.
+Ein einzelner Kurzlauf erlaubt keine Aussage über Umschaltschwellen.
+
+### Kurzlauf und Offline-Bericht
+
+Voraussetzungen wie beim [Speicherprofil](#speicherprofil), dazu die
+geprüften A1- und A2-Verzeichnisse aus [A2](#räumliche-verteilung-a2).
+Im Projektstamm nach dem Release-Build auf einem freien Mac ausführen.
+Vorher mit `uptime`, `top -l 1 -n 0` und der Prozessliste die Last prüfen.
+Bei Konkurrenz verschieben. Spiele haben Vorrang. Den Pfad zu einem
+lokalen VoxelNexus-Klon mit dem B01-Commit einsetzen.
+
+```bash
+set -euo pipefail
+log=$(mktemp)
+python3 -B experiments/adaptive/run-a3.py /pfad/zu/VoxelNexus basis struktur | tee "$log"
+raw=$(tail -1 "$log")
+cli=artifacts/bin/VoxelBench/release/VoxelBench.dll
+result=$(mktemp)
+dotnet "$cli" a3 "$raw" | tee "$result"
+archive=$(dirname "$(tail -1 "$result")")
+dotnet "$cli" report artifacts artifacts/VoxelBench.html
+# Optionaler Abgleich mit den historischen Kontrollwerten auf dem B01-Mac
+python3 -B tests/verify-a3.py "$archive"
+```
+
+Der Standardlauf umfasst fünf serielle Reihen mit je 16 Paaren bei 8³.
+Er misst leer, alle fünf Muster bei 50 %, voll und die beiden
+Materialkontrollen. Die beiden Formate wechseln je Reihe die Reihenfolge.
+Jede Messung erfolgt in einem eigenen Prozess. Nur bei ausdrücklichem
+Auftrag im exklusiven Zeitfenster mit `--benchmark` die 236 Paare der
+ganzen Matrix messen. Identische Eingaben mit Aliasnamen zählen nur einmal.
+Der Läufer entpackt die fixierten VoxelNexus-Quellen in ein temporäres
+Verzeichnis. Das erste ausgegebene Verzeichnis enthält auch bei Abbruch
+die vorhandenen Zwischenstände.
+
+In der lokalen HTML-Datei **A3 · Smoke** wählen, nach **8**, **uint32**
+und **50 %** filtern. Für **Compact** und **Checkerboard** die gehaltenen
+Bytes vergleichen, dann die Messgröße auf den Faktor umstellen.
+Bei gleicher Zellzahl kann Flex im ersten Fall kleiner und im zweiten
+größer als Full sein. Bei **Materialkontrolle** sind alle Zellen belegt.
+Ein Strich kennzeichnet eine Lücke, eine gemessene Null bleibt sichtbar.
+
+### Wie die Werte entstehen
+
+* Vorab A2 bytegenau prüfen. Jeder Prozess prüft die SHA-256 seiner
+  Eingabe und liest jede Koordinate mit allen Wertbits zurück. Die
+  Flex-Konvertierung verwendet ein vorhandenes Full mit derselben
+  gemeinsamen Kennung wie in P5. Das Quellobjekt bleibt in der Grundlast.
+* Gehaltene B/Chunk folgen der P5-Kontrolle mit 64 Puffern à 4 KiB,
+  leerem Halter, N und 2N lebenden Chunks und erneut leerem Halter.
+  Die Differenz nach vollständiger Speicherbereinigung berücksichtigt
+  die Fragmentierung. Die P5-Grenzen von 5 % gelten auch hier.
+* Nutzdaten und Metadaten sind separate Modellwerte von VoxelNexus.
+  Nutzdaten umfassen Basiswerte und gesamte Wertpuffer. Metadaten umfassen
+  Objektkosten, Kennungen, Feld- und Arraykosten einschließlich Struktur
+  und Ausrichtung. Gemeinsam genutzte Objekte zählen pro Graph einmal.
+  Diese Modellwerte nicht zu den gemessenen Heap-Differenzen addieren.
+* Aufbau zählt alle auf dem Messthread zugewiesenen Bytes einschließlich
+  Befüllung bzw. ToFlex. Der temporäre Anteil beim Aufbau bleibt unbekannt.
+  Temporär beim Lesen erfasst einen aufgewärmten, vollständigen Durchgang
+  ohne gespeicherte Ergebnisse. Der Leeraufruf muss 0 B ergeben.
+  Die absolute Prozessspitze (RSS) enthält auch Start, Kontrollen und GC.
+* Unter `artifacts/a3/<Import-ID>/` liegen die unveränderte `a3.jsonl`,
+  `report.txt` und die P6-Tabelle `summary.json`. Der Kopf enthält Kontext,
+  Last und das eingebettete A2-Manifest. Jede Messzeile nennt Eingabe,
+  Reihe, Zeit, Prozess und Einzelwerte. Der Abschluss bindet die Lauf-ID.
+  Nur vertrauenswürdige lokale Läufe verwenden. P6 berechnet die Tabelle
+  beim Lesen erneut und prüft sie bytegenau.
+* `Cases[].Metrics` enthält je Größe und Einheit beide Verteilungen und
+  die fünf gepaarten Quotienten Alternative / Full. N, Median,
+  Stichprobenstandardabweichung und Spannweite beziehen sich auf dieselbe
+  Kennzahl. Fehlende Partner, unplausible Werte oder ein Nenner von null
+  lassen die betroffene Auswertung offen. Duplikate, vermischte Profile,
+  falsche Eingaben und abgebrochene Dateien werden abgewiesen.
+  Ein möglicher Wechselbereich erfordert übereinstimmende unabhängige
+  Benchmark-Läufe für benachbarte Istbelegungen desselben Musters bei
+  gleicher Kante und Materialregel. A3 wählt kein Format automatisch.
+
 ## Unity-Selbsttest
 
 Das eigenständige Editor-Projekt liegt unter `unity/VoxelBench`. Es braucht
@@ -598,7 +682,7 @@ Die HTML-Datei lokal mit aktiviertem JavaScript öffnen. Alle Daten, Diagramme u
 Filter sind eingebettet. Die Datei enthält auch Rechnerdaten und Warnungen.
 Vor dem Weitergeben die Herkunftsangaben prüfen. Der Aufruf ersetzt die Zieldatei
 und liest die Archive unter `runs`, `chunks`, `matrices`, `long-pilots`,
-`long-matrices` und `memory` erneut. Er startet keine Messung.
+`long-matrices`, `memory` und `a3` erneut. Er startet keine Messung.
 Die CLI meldet unvollständige oder beschädigte Importe im Bericht.
 Für P5 muss die Zusammenfassung bytegenau zu den Rohdaten passen.
 Gleiche Rohdaten zählen anhand von SHA-256 einmal. Für Matrizen zählt der Hash

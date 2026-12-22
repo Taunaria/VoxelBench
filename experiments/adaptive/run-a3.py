@@ -1,0 +1,113 @@
+"""Serial A3 measurements on macOS. Run only on an idle machine after the CLI Release build."""
+import argparse
+import base64
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+from uuid import uuid4
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+REVISION = "a65c24eccb1128dd277074d41ad013b059f2ae96"
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, cwd=ROOT).strip()
+
+
+def utc():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def build(repository, work):
+    nexus = work / "nexus"
+    nexus.mkdir()
+    with tempfile.TemporaryFile() as archive:
+        subprocess.run(["git", "-C", repository, "archive", REVISION, "Directory.Build.props",
+                        "Directory.Packages.props", "NuGet.Config", "VoxelNexus.slnx", "src"],
+                       stdout=archive, check=True)
+        archive.seek(0)
+        subprocess.run(["tar", "-xf", "-", "-C", nexus], stdin=archive, check=True)
+    probe = work / "Memory"
+    probe.mkdir()
+    digest = sha256(Path(__file__).read_bytes())
+    for name in ("Probe.csproj", "Program.cs"):
+        digest.update(Path(shutil.copy(HERE / "Memory" / name, probe)).read_bytes())
+    subprocess.run(["dotnet", "build", probe, "-c", "Release", "-m:1"], cwd=work, check=True)
+    return probe / "bin/Release/net10.0/Probe.dll", digest.hexdigest()
+
+
+def pairs(manifest, benchmark):
+    for case in manifest["Cases"]:
+        if not benchmark and (case["Edge"] != 8 or case["TargetPercent"] not in (0, 50, 100)):
+            continue
+        for layout in case["Variants"]:
+            yield case["Edge"], layout["Mask"], ("FullBool", "Binary")
+            yield case["Edge"], layout["Materials"], ("FullUInt32", "Flex")
+    for layout in manifest["MaterialControl"]["Variants"]:
+        yield 8, layout["Materials"], ("FullUInt32", "Flex")
+
+
+def measure(dll, folder, edge, data, variant):
+    start = utc()
+    args = ["/usr/bin/time", "-l", "dotnet", dll, str(edge), variant, folder / data["Path"], data["Sha256"]]
+    result = subprocess.run(args, cwd=dll.parent, text=True, capture_output=True, timeout=120,
+                            env={**os.environ, "LC_ALL": "C", "DOTNET_TieredCompilation": "0"})
+    if result.returncode:
+        raise RuntimeError(f"{data['Path']} / {variant}: {result.stderr}")
+    peak = re.search(r"(\d+)\s+maximum resident set size", result.stderr)
+    probe = json.loads(result.stdout)
+    if (probe["Edge"], probe["Variant"], probe["InputSha256"]) != (edge, variant, data["Sha256"]):
+        raise ValueError("Unexpected measurement")
+    return dict(Input=data["Path"], StartedUtc=start, EndedUtc=utc(), Probe=probe,
+                PeakRssBytes=int(peak[1]) if peak else None)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repository", type=Path)
+    parser.add_argument("a1")
+    parser.add_argument("a2")
+    parser.add_argument("--benchmark", action="store_true", help="full matrix, exclusive window required")
+    args = parser.parse_args()
+    if platform.system() != "Darwin":
+        parser.error("Requires macOS /usr/bin/time -l and sysctl.")
+    cli = ROOT / "artifacts/bin/VoxelBench/release/VoxelBench.dll"
+    check = json.loads(output("dotnet", cli, "a2", "verify", ".", args.a1, args.a2))
+    path = Path(check["Path"])
+    manifest = path.read_bytes()
+    if sha256(manifest).hexdigest() != check["ManifestSha256"]:
+        raise ValueError("A2 manifest changed after verification")
+    cases = list(pairs(json.loads(manifest), args.benchmark))
+    work = Path(tempfile.mkdtemp(prefix="vbh-a3-")).resolve()
+    print(f"Workspace: {work}", flush=True)
+    dll, digest = build(args.repository.resolve(), work)
+    run = str(uuid4())
+    context = dict(Profile="a3-benchmark-v1" if args.benchmark else "a3-smoke-v1",
+                   RunId=run, StartedUtc=utc(), Revision=REVISION, BenchHead=output("git", "rev-parse", "HEAD"),
+                   RunnerSha256=digest, OS=platform.platform(), CPU=output("sysctl", "-n", "machdep.cpu.brand_string"),
+                   Architecture=platform.machine(), RamBytes=int(output("sysctl", "-n", "hw.memsize")),
+                   Configuration="Release", TieredCompilation=False)
+    raw = work / "a3.jsonl"
+    with raw.open("x", encoding="utf-8") as file:
+        header = dict(Context=context, Manifest=base64.b64encode(manifest).decode(), Load=output("uptime"))
+        print(json.dumps(header), file=file, flush=True)
+        for series in range(1, 6):
+            for edge, data, variants in cases:
+                for variant in variants if series % 2 else reversed(variants):
+                    row = measure(dll, path.parent, edge, data, variant)
+                    print(json.dumps(dict(row, Series=series, RunId=run)), file=file, flush=True)
+            print(f"Series {series}/5, {len(cases)} pairs", flush=True)
+        print(json.dumps(dict(RunId=run, EndedUtc=utc())), file=file)
+    print(raw)
+
+
+if __name__ == "__main__":
+    main()

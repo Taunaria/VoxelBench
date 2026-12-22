@@ -7,6 +7,7 @@ using VoxelBench;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 bool player = args is ["player", _];
+bool a3 = args is ["a3", _];
 bool a2 = args is ["a2", "generate" or "verify", _, _, _];
 bool a1 = args is ["a1", "generate" or "verify", _, _];
 bool b01 = args is ["b01", "generate" or "verify", _];
@@ -16,7 +17,7 @@ bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !player)
+if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !a3 && !player)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
@@ -26,6 +27,7 @@ if (!chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2
     Console.Error.WriteLine("        VoxelBench b01 generate|verify <Wurzel>");
     Console.Error.WriteLine("        VoxelBench a1 generate|verify <B01-Wurzel> <Name>");
     Console.Error.WriteLine("        VoxelBench a2 generate|verify <B01-Wurzel> <A1-Name> <A2-Name>");
+    Console.Error.WriteLine("        VoxelBench a3 <a3.jsonl>");
     Console.Error.WriteLine("        VoxelBench player <smoke.json>");
     return 2;
 }
@@ -60,6 +62,7 @@ try
             "long-matrix" => Archive.Matrix(args[1], "artifacts/long-matrices", "long"),
             _ => Archive.Matrix(args[1], "artifacts/matrices")
         }
+        : a3 ? Archive.AdaptiveMemory(args[1], "artifacts/a3")
         : player ? Archive.Player(args[1], "artifacts/players")
         : memory ? Archive.Memory(args[1], "artifacts/memory")
         : chunks ? Archive.Chunks(args[1], "artifacts/chunks")
@@ -96,6 +99,13 @@ namespace VoxelBench
                 var raw = Path.Combine(directory, "smoke.json");
                 File.Copy(input, raw);
                 return PlayerReport.Read(raw, Hash(raw));
+            });
+
+        public static string AdaptiveMemory(string input, string root)
+            => Publish(root, directory =>
+            {
+                File.Copy(input, Path.Combine(directory, "a3.jsonl"));
+                return A3.Export(directory);
             });
 
         public static string Memory(string input, string root)

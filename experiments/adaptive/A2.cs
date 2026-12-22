@@ -15,8 +15,8 @@ internal static class A2
     internal record Level(int Edge, int Blocks, int Empty, int HomogeneousMask, int HomogeneousValues);
     internal record Structure(AxisCounts Pairs, AxisCounts MaskChanges, AxisCounts ValueChanges,
         AxisCounts MaterialChanges, List<Level> Levels);
-    private record Variant(string Pattern, List<string> Aliases, A1.Input Mask, A1.Input Materials, Structure Structure);
-    private record Series(string SourceId, int Edge, int? TargetPercent, int Occupied,
+    internal record Variant(string Pattern, List<string> Aliases, A1.Input Mask, A1.Input Materials, Structure Structure);
+    internal record Series(string SourceId, int Edge, int? TargetPercent, int Occupied,
         SortedDictionary<uint, int> Histogram, bool MaskCheckerboardApplicable, List<Variant> Variants);
 
     internal static Structure Measure(int edge, uint[] values)
