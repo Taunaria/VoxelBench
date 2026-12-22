@@ -176,7 +176,15 @@ namespace VoxelBench
                 string root = Environment.GetEnvironmentVariable("VB_DATA_ROOT");
                 object result = report;
                 string jobs = Environment.GetEnvironmentVariable("VB_JOBS");
-                if (!string.IsNullOrEmpty(jobs))
+                string lifecycle = Environment.GetEnvironmentVariable("VB_LIFECYCLE");
+                if (!string.IsNullOrEmpty(lifecycle))
+                {
+                    if (!report.Burst || !string.IsNullOrEmpty(jobs))
+                        throw new InvalidOperationException("Unexpected lifecycle configuration");
+                    result = Lifecycle.Execute(root, id, report.Backend, lifecycle,
+                        Environment.GetEnvironmentVariable("VB_STRATEGY"));
+                }
+                else if (!string.IsNullOrEmpty(jobs))
                 {
                     if (!report.Burst) throw new InvalidOperationException("Jobs require Burst");
                     result = JobSmoke.Execute(root, id, report.Backend, jobs);

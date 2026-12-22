@@ -11,9 +11,9 @@ namespace VoxelBench
     internal enum Route { Direct, Serial, Parallel }
 
     [BurstCompile]
-    internal sealed class ChunkBatch : IDisposable
+    internal sealed partial class ChunkBatch : IDisposable
     {
-        private struct Result
+        internal struct Result
         {
             public int Index, Value, Writes;
             public Execution Path;
@@ -32,8 +32,8 @@ namespace VoxelBench
             {
                 var input = new NativeChunks.Input
                 {
-                    Full = new NativeFullChunk(Cells.GetSubArray(index * Volume, Volume)),
-                    Binary = new NativeBinaryChunk(Words.GetSubArray(index * WordCount, WordCount), Volume),
+                    Full = Packed == 0 ? new NativeFullChunk(Cells.GetSubArray(index * Volume, Volume)) : default,
+                    Binary = Packed != 0 ? new NativeBinaryChunk(Words.GetSubArray(index * WordCount, WordCount), Volume) : default,
                     Queries = Queries.AsReadOnly(), Width = Edge, Height = Edge
                 };
                 int value = NativeChunks.Kernel(ref input, Op, Packed, out var path);
@@ -125,6 +125,22 @@ namespace VoxelBench
             work.Packed = packed ? 1 : 0;
             // All producers are synchronous. Each invocation completes before reuse or disposal.
             for (int i = 0; i < n; i++) work.Output[i] = default;
+            var sample = Launch(ref work, route, batch, null);
+            for (int i = 0; i < n; i++)
+            {
+                var result = work.Output[i];
+                if (result.Index != i || result.Writes != 1)
+                    throw new InvalidDataException($"Missing or repeated chunk {i}");
+                NativeSmoke.Check(result.Value, expected[i], result.Path, burst);
+                sample.Verified++;
+                sample.Sum += result.Value;
+            }
+            return sample;
+        }
+
+        private static Sample Launch(ref Work work, Route route, int batch, Action afterSchedule)
+        {
+            int n = work.Output.Length;
             var sample = new Sample { ScheduleTicks = -1, CompleteTicks = -1 };
             long start = Stopwatch.GetTimestamp();
             if (route == Route.Direct)
@@ -138,21 +154,20 @@ namespace VoxelBench
                     ? new Serial { Data = work }.Schedule()
                     : new Parallel { Data = work }.Schedule(n, batch);
                 long scheduled = Stopwatch.GetTimestamp();
-                long waiting = Stopwatch.GetTimestamp();
-                handle.Complete();
+                long waiting;
+                try
+                {
+                    afterSchedule?.Invoke();
+                }
+                finally
+                {
+                    waiting = Stopwatch.GetTimestamp();
+                    handle.Complete();
+                }
                 long end = Stopwatch.GetTimestamp();
                 sample.ScheduleTicks = scheduled - start;
                 sample.CompleteTicks = end - waiting;
                 sample.TotalTicks = end - start;
-            }
-            for (int i = 0; i < n; i++)
-            {
-                var result = work.Output[i];
-                if (result.Index != i || result.Writes != 1)
-                    throw new InvalidDataException($"Missing or repeated chunk {i}");
-                NativeSmoke.Check(result.Value, expected[i], result.Path, burst);
-                sample.Verified++;
-                sample.Sum += result.Value;
             }
             return sample;
         }

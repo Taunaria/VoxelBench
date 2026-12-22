@@ -380,6 +380,74 @@ Darstellung und Player-Konfiguration vergleichen.
   Beide Profile dienen der Funktionsprüfung. Für eine Parallelisierungsschwelle
   fehlen wiederholte Messungen in exklusiven Zeitfenstern.
 
+## Kopierkosten und Synchronisation (P13)
+
+Auf dem Mac mit den [Voraussetzungen aus P10](#unity-player-mit-mono-und-il2cpp)
+und /usr/bin/time im Projektstamm nacheinander ausführen. Für einen vorhandenen
+vertrauenswürdigen Export genügen die letzten beiden Befehle mit dem Dateipfad.
+
+```bash
+python3 -B tools/run-player.py Mono --lifecycle smoke
+python3 -B tools/lifecycle_report.py /pfad/zur/lifecycle.json
+python3 -B tests/verify-lifecycle.py /pfad/zur/lifecycle.json
+```
+
+Der Starter prüft vor dem Build und jedem Prozess die Last. Er baut einmal
+und startet denselben Release-Player viermal seriell. Bei Konkurrenz haben
+Spiele Vorrang. Die letzte Ausgabezeile nennt den Export unter
+`artifacts/unity/<RunId>/`. Die Unterordner enthalten Rohdaten und lokale
+Protokolle. Nur einen noch ungestarteten Build mit demselben Backend und Profil
+per `--resume <RunId>` fortsetzen. Keine Läufe mischen.
+
+Jeder Schritt verarbeitet 16 unabhängige 8³-Sparse-Chunks mit CountSetBits.
+Pro Chunk werden 27, 27, 29 und 483 belegte Zellen erwartet. Auf den
+Erstaufbau folgt eine Abfrage ohne Änderungen. Dann wechseln die Zellen 63
+und 64 an der Wortgrenze ihren Wert. Zuletzt wechseln alle 512 Zellen des
+aktuellen Stands. Die Datenversionen sind 0, 0, 1 und 2. Die Änderung ist
+ein vorgegebenes Ereignis. Eine Suche nach Unterschieden in unbekannten
+Daten ist nicht enthalten.
+
+| Strategie | Verhalten | Kopierte Eingabebytes für 16 Chunks, Linear | Words |
+| --- | --- | --- | --- |
+| Managed | Optimierte P10-Kerne im selben Player, direkt auf C#-Daten | 0/0/0/0 | 0/0/0/0 |
+| Fresh | Jedes Mal neu reservieren, vollständig kopieren und freigeben | 8192/8192/8192/8192 | 1024/1024/1024/1024 |
+| Persistent | Bei neuer Version vollständig kopieren | 8192/0/8192/8192 | 1024/0/1024/1024 |
+| Ranges | Nur betroffene Bytes bzw. ganze Wörter ersetzen | 8192/0/32/8192 | 1024/0/256/1024 |
+
+Die nativen Varianten verwenden P11 und P12 direkt, als seriellen Job und
+als parallelen Job mit Batchgröße 3. Das ergibt mit der C#-Referenz 20 Zeilen.
+Für die explizite Entwicklungsmatrix `--lifecycle development` statt
+`--lifecycle smoke` einsetzen. Sie enthält alle zwölf B01-Fälle für 1, 16
+und 256 Chunks mit paralleler Batchgröße min(3, N). Nur gleiche Fälle,
+Layouts, Arbeitsmengen und Player vergleichen. Keine produktive Integration.
+
+* Die Eingabe liegt bereits im gewählten Layout vor. Der Schritt beginnt
+  vor dem Anwenden der Änderungen, beinhaltet ggf. Reservierung und Kopie,
+  Ausführung, Jobabschluss, Rücklesen und Summieren. Die Folge umfasst
+  alle vier Schritte einschließlich aller Freigaben. Divisor für ns/Chunk
+  ist 4 × N. Schedule und Complete liegen innerhalb der Gesamtzeit.
+  Complete kann Arbeit ausführen. Teilzeiten niemals auf die Gesamtzeit
+  aufschlagen. Ein Strich bedeutet nicht anwendbar.
+* Vorprüfung mit Zellvergleich, ein Aufwärmlauf und drei Messfolgen je
+  Zeile. Der Player kontrolliert pro Chunk Index, Schreibzahl, Ausführungspfad
+  und Rückgabe. Die Prüfung aller Rückgaben liegt außerhalb der Messung.
+  Die Auswertung zeigt Mediane und die Stichprobenstandardabweichung der
+  Folge. Zeitwerte nahe der Timerauflösung sind unsicher. Beide Profile
+  dienen der Diagnose. Für das 30-%-Ziel fehlen unabhängige Wiederholungen
+  unter exklusiver Lastkontrolle.
+* Geänderte und belegte Zellen gelten je Chunk, Bytezahlen je Stapel.
+  Die native Kapazität umfasst Nutzdaten, Ergebnisfelder und bei IsSet die
+  Abfragen. Gehaltene Bytes zeigen die restliche Kapazität nach dem Schritt.
+  Die Eingabekopie schließt Ergebnisrückgabe und Koordinaten aus. Keine
+  Addition überlappender Angaben. Die absolute Prozessspitze in Byte
+  umfasst beide Layouts, alle Wege der jeweiligen Strategie und den
+  Player-Start. Sie ist kein Maß für die Größe einer Instanz.
+* ThreadBytes zählt verwaltete Allokationen des aufrufenden Threads pro
+  Folge nur bei erfolgreicher 64-KiB-Kontrollallokation. Sonst steht im
+  Export −1 und im Bericht k.A. HeapDelta ist die Änderung des gesamten
+  belegten verwalteten Heaps und kann auch negativ sein. Ein Wert von null
+  belegt keine Allokationsfreiheit.
+
 ## Offline-Bericht
 
 Nach dem Release-Build und den gewünschten Importen im Repository-Stamm ausführen.

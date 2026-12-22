@@ -87,7 +87,9 @@ def build_player(backend, folder, env):
                    Hardware=command("sysctl", "-n", "machdep.cpu.brand_string"),
                    OS=platform.platform(), StartedUtc=datetime.datetime.now(datetime.timezone.utc).isoformat())
     mode = env["VB_NATIVE"]
-    if env["VB_JOBS"]:
+    if env["VB_LIFECYCLE"]:
+        context.update(Profile="unity-lifecycle-v1", NativeMode=mode, LifecycleProfile=env["VB_LIFECYCLE"])
+    elif env["VB_JOBS"]:
         context.update(Profile="unity-jobs-v1", NativeMode=mode, JobsProfile=env["VB_JOBS"])
     elif mode:
         context.update(Profile="unity-native-smoke-v1", NativeMode=mode)
@@ -107,10 +109,10 @@ def build_player(backend, folder, env):
     return context
 
 
-def run(backend, folder, resume, mode, jobs):
+def run(backend, folder, resume, mode, jobs, lifecycle):
     if platform.machine() != "arm64" or sys.platform != "darwin":
         raise RuntimeError("Requires native macOS arm64")
-    env = dict(os.environ, VB_BACKEND=backend, VB_NATIVE=mode, VB_JOBS=jobs, VB_RUN_ID=folder.name,
+    env = dict(os.environ, VB_BACKEND=backend, VB_NATIVE=mode, VB_JOBS=jobs, VB_LIFECYCLE=lifecycle, VB_RUN_ID=folder.name,
                VB_DATA_ROOT=str(ROOT), VB_OUTPUT=str(folder))
     app = folder / "VoxelBench.app"
     binary = app / "Contents/MacOS/VoxelBench"
@@ -120,7 +122,8 @@ def run(backend, folder, resume, mode, jobs):
             raise RuntimeError("Player already started, use a fresh build")
         saved = json.loads(record.read_text())
         context = saved["Context"]
-        if (context.get("NativeMode", "") != mode or context.get("JobsProfile", "") != jobs or
+        if (context.get("LifecycleProfile", "") != lifecycle or
+                context.get("NativeMode", "") != mode or context.get("JobsProfile", "") != jobs or
                 context.get("BurstLibrarySha256") != burst_hash(app, mode) or
                 (mode and context["BuildLogSha256"] != sha(folder / "build.log")) or
                 saved["RunId"] != folder.name or saved["Backend"] != backend or
@@ -131,6 +134,10 @@ def run(backend, folder, resume, mode, jobs):
         context = build_player(backend, folder, env)
         record.write_text(json.dumps(dict(RunId=folder.name, Backend=backend,
                                           ExecutableSha256=sha(binary), Context=context), indent=2))
+    if lifecycle:
+        from lifecycle_report import run_series
+        run_series(folder, binary, env, context, wait_for_player_slot)
+        return
     context["LoadBeforeRun"] = wait_for_player_slot()
     start = time.time_ns()
     subprocess.run([binary, "-batchmode", "-nographics", *burst_flags(mode),
@@ -164,6 +171,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", choices=["Mono", "IL2CPP"])
     profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--lifecycle", choices=["smoke", "development"], default="",
+                          help="P13 managed and native lifecycle comparison")
     profiles.add_argument("--jobs", choices=["smoke", "development"], default="",
                           help="P12 Burst jobs, limited smoke case or explicit development matrix")
     profiles.add_argument("--native", choices=["off", "on"], default="",
@@ -176,7 +185,8 @@ def main():
     print(f"Workspace: {folder}", flush=True)
     with (OUTPUT / "editor.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(args.backend, folder, args.resume, "on" if args.jobs else args.native, args.jobs)
+        run(args.backend, folder, args.resume, "on" if args.jobs or args.lifecycle else args.native,
+            args.jobs, args.lifecycle)
 
 
 if __name__ == "__main__":
