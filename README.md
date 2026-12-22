@@ -222,6 +222,71 @@ Eine Umwandlung zwischen den beiden Schemata findet nicht statt.
   ausschließlich dem Laborvergleich mit vertrauenswürdigen Daten im Speicher.
   Es gibt keine Migration, Leistungswertung oder Änderung an B01.
 
+## M4 · Gelände, Fundament und Tunnel
+
+Ein 2-m-Geländevoxel und 4 × 4 × 4 feine Baupositionen decken denselben
+Raum ab. Der Laborbefehl zeigt, welche Schicht an jeder 0,5-m-Position
+sichtbar ist. Nach dem Release-Build im Repository-Stamm ausführen.
+
+```bash
+dotnet run -c Release --no-build --project src -- m4
+dotnet test VoxelBench.slnx -c Release --no-build -m:1 --filter FullyQualifiedName~VoxelOverlayTests
+```
+
+Die ersten drei Zahlenspalten zählen Positionen, die letzte nennt die
+Materialkennung im Gelände. Das Fundament liegt bei y = 1 und x,z jeweils
+in {1, 2}. Der Tunnel verläuft bei y = z = 1 von x = 0 bis 3. Er trifft
+zwei Bauteile. Nur für die vierte Zeile steigt der Rang des Baus auf 30.
+Beide Schichten behalten dabei ihre ursprünglichen Werte.
+
+| Schritt | Gelände | Bau | Ausgehöhlt | Grundmaterial |
+| :--- | ---: | ---: | ---: | ---: |
+| Gelände | 64 | 0 | 0 | 7 |
+| Fundament | 60 | 4 | 0 | 7 |
+| Tunnel | 58 | 2 | 4 | 7 |
+| Bau hat Vorrang | 58 | 4 | 2 | 7 |
+| Tunnel entfernt | 60 | 4 | 0 | 7 |
+| Grundwert geändert | 60 | 4 | 0 | 8 |
+| Fundament entfernt | 64 | 0 | 0 | 8 |
+
+```text
+M4 OK · 7 Schritte · je 64 Ziel- und 64 Nachbaradressen
+```
+
+Ein Schreibzugriff bei (1, 1, 1) ersetzt das gesamte Gelände unter dem
+Fundament durch Material 8. Nach dem Rückbau erscheint dort ebenfalls 8.
+Der Nachbar bei x = 4 bis 7 behält Material 9. Ein unabhängiges feines Feld
+gibt die erwartete Herkunft, das Material und die Maske für alle 128
+Positionen je Schritt vor. Die Tests prüfen zusätzlich einzelne Eingriffe
+auf beiden Seiten der Nullgrenze und die unveränderten Rohdaten.
+
+### Beispielregel im Labor
+
+`VoxelOverlay` registriert pro Region getrennte M3-Chunks. Nur die
+Leseansicht kombiniert sie. Die Parameter von `OverlayRules` bestimmen
+die Zuordnung und den Vorrang, wie in `src/M4Table.cs` gezeigt.
+
+- `TerrainRank` 0 liefert das Grundmaterial (Byte). 0 ist leer.
+  `BuildingRank` 10 ersetzt es bei einer Bauteilkennung ungleich 0.
+  Die Tabelle `Materials` ordnet hier der UInt16-Kennung 513 das Material
+  23 zu. Eine fehlende Zuordnung oder Material 0 ist ein Fehler.
+- Eine aktive Schnittmaske mit `CutEnabled` und `CutRank` 20 höhlt
+  ausdrücklich aus. Der höchste beteiligte Rang bestimmt Belegung und
+  Material zusammen. `Empty` und `Excavated` sind beide frei, aber nur
+  der zweite Zustand verdeckt darunterliegende Beiträge. Bauteil 0 und
+  Schnittwert false entfernen den jeweiligen Beitrag.
+- Eine zweite, unabhängige Maske kombiniert `BaseMaskRank` 0 und
+  `FineMaskRank` 10. Zwei feine boolesche Ebenen speichern Anwesenheit
+  und Wert. So kann false ein true verdecken. `SetFineMask(p, null)`
+  lässt den Grundwert wieder durch. Diese Maske ändert die Belegung nie.
+- Bei gleichem höchstem Rang im selben Kanal meldet die Abfrage Position,
+  Beiträge und Rang als Konflikt. Die Schreibreihenfolge entscheidet nichts.
+  `ReadLayers` gibt die getrennten Beiträge auch im Konfliktfall zurück.
+  Landwirtschaft bleibt über `ReadFarm` separat lesbar.
+- Fehlende Regionen lösen wie in M3 eine `KeyNotFoundException` aus.
+  Die dichten Testdaten erlauben keine Aussage zu Speicherbedarf oder
+  Geschwindigkeit in Spielen. Es gibt keine automatische Verfeinerung.
+
 ## Referenz B01
 
 B01 enthält die Eingaben und Sollwerte der zwölf P3-Fälle für andere
