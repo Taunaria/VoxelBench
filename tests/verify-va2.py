@@ -104,10 +104,37 @@ def verify(path):
     key = lambda row: (row["Name"], row["Edge"], row["Format"])
     groups = {key(r): [] for r in summary["Cases"]}
     assert len(groups) == expected
-    for j in range(5):
+    method = context.get("Method", 1)
+    assert method in (1, 2)
+    if method == 2:
+        plan = (Path(__file__).resolve().parents[1]/"tools/measurement-plan-v2.json").read_bytes()
+        assert context["PlanSha256"] == sha256(plan).hexdigest()
+        batches = json.loads(plan)["batch"]
+    adaptive = context.get("Adaptive") == 1
+    count = len(context["Runs"])
+    assert count in ((12, 24) if adaptive else (5,))
+    for j in range(count):
         raw = (path / f"{j+1}.jsonl").read_bytes()
         assert sha256(raw).hexdigest() == context["Runs"][j]["Sha256"]
         start, *rows, end = map(json.loads, raw.splitlines())
+        assert start["Profile"] == f'va2-{context["Mode"]}-v{method}'
+        if method == 2:
+            assert start["ClockStepTicks"] > 0
+            for row in rows:
+                name = row["Name"]
+                for sample in row["Samples"]:
+                    op = sample["Operation"]
+                    expected_batch = batches[op]
+                    if op == "Load":
+                        kind = ("B1" if name.startswith("B1-") else "empty" if name.endswith("-0")
+                                else "48" if name in ("Block48", "Spread48") else "other")
+                        expected_batch = expected_batch[kind]
+                    assert sample["Batch"] == expected_batch
+                    assert min(sample["Ticks"]) >= 50*start["ClockStepTicks"]
+                    assert min(sample["Ticks"])*1_000_000 >= 2*start["Frequency"]
+                    assert len(sample["Ticks"]) == len(sample["Allocations"]) == (
+                        (3 if context["Mode"] == "smoke" else 20) if op == "Load"
+                        else (6 if context["Mode"] == "smoke" else 32))
         assert start["Series"] == j + 1 and start["Started"] < end["Ended"] and end["Complete"]
         assert {key(r) for r in rows} == groups.keys() and len(rows) == expected
         for row in rows:
@@ -121,14 +148,16 @@ def verify(path):
             heap = [r["Memory"] for r in series]
             assert case["RetainedBytes"] == statistics.median((h["Second"]-h["First"])/h["N"] for h in heap)
         for group in zip(*(r["Samples"] for r in series), strict=True):
-            ticks = sorted(t * 1e9 / start["Frequency"] for s in group for t in s["Ticks"])
+            ticks = sorted(t / s.get("Batch", 1) * 1e9 / start["Frequency"] for s in group for t in s["Ticks"])
             metrics = case["Operations"][group[0]["Operation"]]
             samples += len(ticks)
             assert metrics["Ns"] == dict(Median=statistics.median(ticks), Max=ticks[-1], N=len(ticks),
-                                         P95=ticks[(95 * len(ticks) - 1) // 100],
-                                         P99=ticks[(99 * len(ticks) - 1) // 100])
-            assert metrics["AllocatedBytes"]["Max"] == max(max(s["Allocations"]) for s in group)
-    print(len(inputs), "worlds,", expected * 5, "rows,", samples, "timings verified")
+                                         P95=None if adaptive else ticks[(95 * len(ticks) - 1) // 100],
+                                         P99=None if adaptive else ticks[(99 * len(ticks) - 1) // 100])
+            if adaptive:
+                assert metrics["ProcessMediansNs"] == [statistics.median(t/s.get("Batch", 1)*1e9/start["Frequency"] for t in s["Ticks"]) for s in group]
+            assert metrics["AllocatedBytes"]["Max"] == max(max(s["Allocations"])/s.get("Batch", 1) for s in group)
+    print(len(inputs), "worlds,", expected * count, "rows,", samples, "timings verified")
 
 
 if __name__ == "__main__":

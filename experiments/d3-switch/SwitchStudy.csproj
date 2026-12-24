@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/D3/ChangeStore.cs" Link="ChangeStore.cs"/>
+    <Compile Include="../../src/D3/AdaptiveStore.cs" Link="AdaptiveStore.cs"/>
+    <Compile Include="../../src/D3/AdaptiveBlocks.cs" Link="AdaptiveBlocks.cs"/>
+  </ItemGroup>
+</Project>

@@ -6,7 +6,7 @@ namespace VoxelBench.VA2;
 
 internal static class Probe
 {
-    internal record Sample(string Operation, long[] Ticks, long[] Allocations);
+    internal record Sample(string Operation, long[] Ticks, long[] Allocations, int Batch);
     internal record Heap(int N, long Empty, long First, long Second, long Released);
     internal record Result(string Name, int Edge, string Format, int Count, int Occupied, int Blocks,
         string Input, string TraceHash, int SaveBytes, long BuildBytes, Heap Memory, List<Sample> Samples);
@@ -47,23 +47,15 @@ internal static class Probe
         return new(n, empty, first, second, released);
     }
 
-    private static Sample Time(string name, int count, Action action, Action? reset = null)
+    private static Sample Time(string name, int count, int batch, Action action, Action? reset = null)
     {
         long[] ticks = new long[count], bytes = new long[count];
-        for (int i = -Math.Min(32, count); i < count; i++)
+        for (int i = -Math.Min(8, count); i < count; i++)
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            long start = Stopwatch.GetTimestamp();
-            action();
-            long elapsed = Stopwatch.GetTimestamp() - start;
-            if (i >= 0)
-            {
-                ticks[i] = elapsed;
-                bytes[i] = GC.GetAllocatedBytesForCurrentThread() - before;
-            }
-            reset?.Invoke();
+            var sample = BatchClock.Measure(batch, action, reset);
+            if (i >= 0) (ticks[i], bytes[i]) = sample;
         }
-        return new(name, ticks, bytes);
+        return new(name, ticks, bytes, batch);
     }
 
     internal static Result RunCase(World world, Layout format, int edge, int repeats, int loads)
@@ -79,14 +71,17 @@ internal static class Probe
         Store? loaded = null;
         var samples = new List<Sample>();
         long sum = 0;
-        samples.Add(Time("Idle", repeats, () =>
+        samples.Add(Time("Idle", repeats, 16, () =>
         {
             long total = 0;
             foreach (var read in reads) total += store[read.Index];
             sum = total;
         }));
         if (sum != reads.Sum(r => (long)reference[r.Index])) throw new InvalidDataException("Idle");
-        samples.Add(Time("Load", loads, () => loaded = Store.Load(save)));
+        // Fixed by input stratum, identical for all formats, independent of the timings.
+        int loadBatch = world.Houses != 0 ? 8 : world.Name.EndsWith("-0", StringComparison.Ordinal) ? 64 :
+            world.Name is "Block48" or "Spread48" ? 16 : 1;
+        samples.Add(Time("Load", loads, loadBatch, () => loaded = Store.Load(save)));
         loaded!.Verify(reference);
 
         foreach (var edit in world.Actions)
@@ -99,7 +94,14 @@ internal static class Probe
             {
                 foreach (var write in edit.Writes) store[write.Index] = reference[write.Index];
             }
-            samples.Add(Time(edit.Name, repeats, Apply, Restore));
+            int batch = edit.Name switch
+            {
+                "Water" => 512,
+                "Repair" => 1024,
+                "Beam" or "Opening" => 128,
+                _ => throw new InvalidDataException(edit.Name)
+            };
+            samples.Add(Time(edit.Name, repeats, batch, Apply, Restore));
             store.Verify(reference);
             Apply();
             foreach (var write in edit.Writes) reference[write.Index] = (ushort)write.Value;
@@ -118,7 +120,7 @@ internal static class Probe
         bool found = false;
         Console.WriteLine(JsonSerializer.Serialize(new
         {
-            Profile = $"va2-{mode}-v1", Series = series, Selected = selected, Seed = 1092, ActionSeed = 1139,
+            Profile = $"va2-{mode}-v2", ClockStepTicks = BatchClock.StepTicks, Series = series, Selected = selected, Seed = 1092, ActionSeed = 1139,
             ScaleCm = 50, Stopwatch.Frequency, Runtime = Environment.Version.ToString(),
             Process = Environment.ProcessId, Started = DateTime.UtcNow
         }));
@@ -132,7 +134,7 @@ internal static class Probe
             for (int j = 0; j < formats.Length; j++)
             {
                 var layout = formats[(j + series - 1) % formats.Length];
-                var row = RunCase(world, layout, edge, smoke ? 32 : 1000, smoke ? 3 : 20);
+                var row = RunCase(world, layout, edge, smoke ? 6 : 32, smoke ? 3 : 20);
                 Console.WriteLine(JsonSerializer.Serialize(row));
             }
         }

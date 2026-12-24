@@ -1,0 +1,36 @@
+{
+  "method": 2,
+  "processesPerBlock": 12,
+  "maxBlocks": 2,
+  "clockSteps": 50,
+  "minNs": 2000,
+  "batch": {
+    "read48": 256, "write48": 64, "reset48": 64, "insert48": 64,
+    "range64x64": 2, "convert-full": 1, "density-trace": 1,
+    "instance-trace": 64, "volume-trace": 8, "Idle": 16,
+    "Water": 512, "Beam": 128, "Opening": 128, "Repair": 1024,
+    "Load": {"empty": 64, "48": 16, "B1": 8, "other": 1}
+  },
+  "cycleIncludesRestore": ["write48", "reset48", "insert48", "Water", "Beam", "Opening", "Repair"],
+  "edges": [16, 32, 64],
+  "cvLimits": [0.03, 0.05, 0.10],
+  "familyAlpha": 0.05,
+  "maxRelativeHalfWidth": 0.10,
+  "practicalMargin": 0.05,
+  "d3": [
+    ["density-trace", 3, 0], ["density-trace", 3, 1], ["density-trace", 3, 2],
+    ["read48", 3, 0], ["write48", 3, 0]
+  ],
+  "va2": [
+    ["Idle", "Active", "Sparse"], ["Water", "Active", "Sparse"],
+    ["Repair", "Masks", "Field"], ["Repair", "Groups", "Field"]
+  ],
+  "strata": {
+    "density-trace": ["density"],
+    "read48": ["compact", "scatter"],
+    "write48": ["compact", "scatter"],
+    "Idle": ["Block48", "Spread48"],
+    "Water": ["Block48", "Spread48"],
+    "Repair": ["B1-1-1","B1-1-2","B1-1-3","B1-1-4","B1-1-5","B1-1-6","B1-8-1","B1-8-2","B1-8-3","B1-8-4","B1-8-5","B1-8-6"]
+  }
+}

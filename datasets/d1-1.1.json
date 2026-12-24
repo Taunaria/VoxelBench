@@ -1,0 +1,593 @@
+{
+  "version": "VNX-D1-1",
+  "world": "W",
+  "base": "b1",
+  "channel": "Structure",
+  "schema": [
+    1,
+    1
+  ],
+  "unit_mm": 500,
+  "overlay": {
+    "at": [
+      -1,
+      0,
+      0
+    ],
+    "lower": [
+      "L",
+      0,
+      7
+    ],
+    "upper": [
+      "U",
+      10,
+      3
+    ],
+    "rows": [
+      "target",
+      "op",
+      "deltaU",
+      "winner",
+      "state",
+      "value",
+      "count",
+      "rev"
+    ],
+    "steps": [
+      [
+        "U",
+        "Set(0)",
+        "Set(0)",
+        "U",
+        "Filled",
+        0,
+        1,
+        1
+      ],
+      [
+        "U",
+        "Remove",
+        "Remove",
+        "L",
+        "Filled",
+        7,
+        1,
+        2
+      ],
+      [
+        "U",
+        "Clear",
+        "Clear",
+        "U",
+        "Clear",
+        null,
+        1,
+        3
+      ],
+      [
+        "L",
+        "Set(9)",
+        "Clear",
+        "U",
+        "Clear",
+        null,
+        2,
+        4
+      ],
+      [
+        "U",
+        "Remove",
+        "Remove",
+        "L",
+        "Filled",
+        9,
+        2,
+        5
+      ],
+      [
+        "U",
+        "Reset",
+        "None",
+        "U",
+        "Filled",
+        3,
+        1,
+        6
+      ],
+      [
+        "U",
+        "Reset",
+        "None",
+        "U",
+        "Filled",
+        3,
+        1,
+        6
+      ],
+      [
+        "U",
+        "Set(5)",
+        "Set(5)",
+        "U",
+        "Filled",
+        5,
+        2,
+        7
+      ],
+      [
+        "U",
+        "Set(3)",
+        "None",
+        "U",
+        "Filled",
+        3,
+        1,
+        8
+      ],
+      [
+        "L",
+        "Reset",
+        "None",
+        "U",
+        "Filled",
+        3,
+        0,
+        9
+      ]
+    ]
+  },
+  "alias": {
+    "offset": [
+      -16,
+      0,
+      0
+    ],
+    "size": [
+      4,
+      6,
+      2
+    ],
+    "factor": 4,
+    "source": [
+      3,
+      5,
+      1
+    ],
+    "origins_Y0_Y1": [
+      [
+        -4,
+        20,
+        4
+      ],
+      [
+        -16,
+        20,
+        12
+      ]
+    ],
+    "n": 64,
+    "neighborsY0": [
+      [
+        0,
+        23,
+        7
+      ],
+      [
+        -5,
+        23,
+        7
+      ],
+      [
+        -1,
+        24,
+        7
+      ],
+      [
+        -1,
+        19,
+        7
+      ],
+      [
+        -1,
+        23,
+        8
+      ],
+      [
+        -1,
+        23,
+        3
+      ]
+    ],
+    "rotationsY": [
+      0,
+      1
+    ],
+    "materials": {
+      "earth": 0,
+      "stone": 1,
+      "sand": 2,
+      "rock": 3
+    },
+    "rule": "Each turn separately. For i=0..63, p(i)=origin+(i%4,floor(i/4)%4,floor(i/16)). Set 1 at p(i), Set 2 at p((i+1)%64), Reset at p(i).",
+    "expectedAll64": [
+      1,
+      2,
+      0
+    ],
+    "expectedDeltaCounts": [
+      1,
+      1,
+      0
+    ],
+    "expectedRevisionPerTurn": 192
+  },
+  "instances": {
+    "template": "wall@1",
+    "size": [
+      4,
+      2,
+      2
+    ],
+    "base": 7,
+    "count": 8,
+    "offsetX0": -32,
+    "strideX": 8,
+    "editId": 3,
+    "local": [
+      1,
+      0,
+      0
+    ],
+    "set": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "resetAfterSet": true,
+    "expectedPoint": [
+      -7,
+      0,
+      0
+    ],
+    "mirrorXPoint": [
+      -6,
+      0,
+      0
+    ],
+    "order": "Mirror X after the tenth write and before reset. Reset uses the same local key."
+  },
+  "field": {
+    "size": [
+      512,
+      1,
+      384
+    ],
+    "chunkEdges": [
+      16,
+      32,
+      64
+    ],
+    "origin": [
+      -256,
+      0,
+      -192
+    ],
+    "base": 0,
+    "value": 1,
+    "compact": [
+      8,
+      6
+    ],
+    "scatterSeed": 1139,
+    "scatterStride": 17,
+    "count": 48,
+    "phaseCounts": [
+      48,
+      24,
+      0
+    ],
+    "densitySeed": 1092,
+    "densityStride": 65537,
+    "densityCounts": [
+      48,
+      12288,
+      98304,
+      196608,
+      98304,
+      12288,
+      48,
+      0
+    ],
+    "scatterWithin": [
+      17,
+      31
+    ],
+    "order": "x + 512*z local, one byte, y=0. Each phase keeps prefix n. Grow in forward order with Set(1), shrink in reverse order with Reset.",
+    "series": {
+      "compact": {
+        "activeBlocksAt48": [
+          1,
+          1,
+          1
+        ],
+        "phases": [
+          {
+            "n": 48,
+            "sha256": "b5f4cb6c06c7ffd2b3e6c8ada4789cb65d7c5ebda4abd6f413f7abac4c2358f6"
+          },
+          {
+            "n": 24,
+            "sha256": "b51e1b654b22644b4b2d1009820ad7887ec8f974174abaa9130bf8f69bf51468"
+          },
+          {
+            "n": 0,
+            "sha256": "3381de4ca9f3a477f25989dfc8b744e7916046b7aa369f61a9a2f7dc0963ec9e"
+          }
+        ],
+        "indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          512,
+          513,
+          514,
+          515,
+          516,
+          517,
+          518,
+          519,
+          1024,
+          1025,
+          1026,
+          1027,
+          1028,
+          1029,
+          1030,
+          1031,
+          1536,
+          1537,
+          1538,
+          1539,
+          1540,
+          1541,
+          1542,
+          1543,
+          2048,
+          2049,
+          2050,
+          2051,
+          2052,
+          2053,
+          2054,
+          2055,
+          2560,
+          2561,
+          2562,
+          2563,
+          2564,
+          2565,
+          2566,
+          2567
+        ]
+      },
+      "scatter": {
+        "activeBlocksAt48": [
+          48,
+          48,
+          48
+        ],
+        "phases": [
+          {
+            "n": 48,
+            "sha256": "0503f4aa307b166ad9fd07113806a2fcf1261af8140c0bf72f15684134c8ec6e"
+          },
+          {
+            "n": 24,
+            "sha256": "c2f36b7256d754c3eafee0ee5fd69112b1f8f4fcf35f74dad767bd8e4538347f"
+          },
+          {
+            "n": 0,
+            "sha256": "3381de4ca9f3a477f25989dfc8b744e7916046b7aa369f61a9a2f7dc0963ec9e"
+          }
+        ],
+        "indices": [
+          147153,
+          16145,
+          81745,
+          147345,
+          16337,
+          114193,
+          179793,
+          48785,
+          114385,
+          179985,
+          48977,
+          114577,
+          180177,
+          81425,
+          147025,
+          16017,
+          81617,
+          147217,
+          16209,
+          81809,
+          147409,
+          48657,
+          114257,
+          179857,
+          48849,
+          114449,
+          180049,
+          49041,
+          114641,
+          15889,
+          81489,
+          147089,
+          16081,
+          81681,
+          147281,
+          16273,
+          81873,
+          179729,
+          48721,
+          114321,
+          179921,
+          48913,
+          114513,
+          180113,
+          49105,
+          146961,
+          15953,
+          81553
+        ]
+      },
+      "density": {
+        "activeBlocksAt48": [
+          12,
+          6,
+          3
+        ],
+        "phases": [
+          {
+            "n": 48,
+            "sha256": "c9f8bf7bb62259781002dc588ee6205b2fac6d1195235bdb5deae295f0fb7131"
+          },
+          {
+            "n": 12288,
+            "sha256": "65b94b4649f7eb2732af05b9b4043aa77a3590c1a8f2bc32c8f8b5debe8c2f48"
+          },
+          {
+            "n": 98304,
+            "sha256": "305711c2ae642dbf9ad90fbc1af851d705af01d9cb31dc61349e739c4396af50"
+          },
+          {
+            "n": 196608,
+            "sha256": "d6756540388da598995c5ebfd85c3f4a81cfffa1ebccf9ea61a02b1f4630b07c"
+          },
+          {
+            "n": 98304,
+            "sha256": "305711c2ae642dbf9ad90fbc1af851d705af01d9cb31dc61349e739c4396af50"
+          },
+          {
+            "n": 12288,
+            "sha256": "65b94b4649f7eb2732af05b9b4043aa77a3590c1a8f2bc32c8f8b5debe8c2f48"
+          },
+          {
+            "n": 48,
+            "sha256": "c9f8bf7bb62259781002dc588ee6205b2fac6d1195235bdb5deae295f0fb7131"
+          },
+          {
+            "n": 0,
+            "sha256": "3381de4ca9f3a477f25989dfc8b744e7916046b7aa369f61a9a2f7dc0963ec9e"
+          }
+        ],
+        "index": "(1092+65537*i)%196608"
+      }
+    },
+    "box": {
+      "min": [
+        -256,
+        0,
+        -192
+      ],
+      "maxExclusive": [
+        -252,
+        1,
+        -186
+      ],
+      "compactCountAt48": 24
+    }
+  },
+  "revision": "VNX-D1-1.1",
+  "basisVersion": 1,
+  "axes": "XYZ",
+  "r3": {
+    "channel": 4,
+    "ids": {
+      "L": 1,
+      "U": 2
+    },
+    "project": "byte -> Filled(byte), including 0",
+    "winnerCases": [
+      [
+        "Transparent",
+        "Filled(7)",
+        "L",
+        "Filled(7)"
+      ],
+      [
+        "Empty",
+        "Filled(7)",
+        "L",
+        "Filled(7)"
+      ],
+      [
+        "Clear",
+        "Filled(7)",
+        "U",
+        "Clear"
+      ],
+      [
+        "Filled(0)",
+        "Filled(7)",
+        "U",
+        "Filled(0)"
+      ],
+      [
+        "Transparent",
+        "Transparent",
+        null,
+        "Missing"
+      ],
+      [
+        "Empty",
+        "Empty",
+        "L",
+        "Empty"
+      ]
+    ],
+    "winnerColumns": [
+      "U",
+      "L",
+      "winner",
+      "contribution"
+    ],
+    "tieCases": [
+      [
+        "Filled(3)",
+        "Filled(7)",
+        "Conflict"
+      ],
+      [
+        "Clear",
+        "Filled(7)",
+        "Conflict"
+      ],
+      [
+        "Transparent",
+        "Filled(7)",
+        "L"
+      ]
+    ],
+    "tiePriority": 10,
+    "tieColumns": [
+      "U",
+      "L",
+      "winnerOrConflict"
+    ],
+    "projectionNote": "winnerCases and tieCases supply projected states directly. Set(v) in overlay uses Filled(v)."
+  }
+}

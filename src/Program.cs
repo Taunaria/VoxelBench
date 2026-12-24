@@ -31,9 +31,11 @@ if (args is ["m4"])
 }
 
 bool m7 = args is ["m7"] or ["m7", "smoke" or "matrix"] or ["m7-probe", "smoke" or "matrix", "1" or "2" or "3" or "4" or "5"];
+bool d3probe = args is ["d3-probe" or "d3-range-probe", _, _, _] && int.TryParse(args[2], out _) && int.TryParse(args[3], out _);
 bool m6 = args is ["m6"] or ["m6-probe", _, _];
 bool m5 = args is ["m5"] or ["m5", "verify", _];
-bool va2 = args is ["va2", "smoke" or "matrix", "1" or "2" or "3" or "4" or "5", ..] &&
+bool va2 = args is ["va2", "smoke" or "matrix", _, ..] &&
+    int.TryParse(args[2], out int vaSeries) && vaSeries is >= 1 and <= 24 &&
     (args.Length == 3 || (args.Length == 4 && args[1] == "matrix"));
 bool player = args is ["player", _];
 bool a5 = args is ["a5", _, _, _, _] && long.TryParse(args[2], out _) && long.TryParse(args[3], out _) && int.TryParse(args[4], out _);
@@ -48,7 +50,7 @@ bool memory = args is ["memory", _];
 bool matrix = args is ["matrix" or "long-pilot" or "long-matrix", _];
 bool conversions = args is ["import", _] ||
     (args is ["import", _, "Release" or "Debug", var value] && long.TryParse(value, out var ram) && ram > 0);
-if (!m7 && !m6 && !m5 && !va2 && !chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !a3 && !a4 && !a5 && !player)
+if (!d3probe && !m7 && !m6 && !m5 && !va2 && !chunks && !matrix && !conversions && !memory && !html && !b01 && !a1 && !a2 && !a3 && !a4 && !a5 && !player)
 {
     Console.Error.WriteLine("Aufruf: VoxelBench import <datei.jsonl> [Release|Debug RAM-in-Bytes]");
     Console.Error.WriteLine("        VoxelBench m1");
@@ -58,7 +60,8 @@ if (!m7 && !m6 && !m5 && !va2 && !chunks && !matrix && !conversions && !memory &
     Console.Error.WriteLine("        VoxelBench m5 [verify <seam.json>]");
     Console.Error.WriteLine("        VoxelBench m6");
     Console.Error.WriteLine("        VoxelBench m7 [smoke|matrix]");
-    Console.Error.WriteLine("        VoxelBench va2 smoke|matrix <1..5> [Welt bei matrix]");
+    Console.Error.WriteLine("        VoxelBench d3-probe <D1-Datei> <Wiederholungen> <Serie 1..24>");
+    Console.Error.WriteLine("        VoxelBench va2 smoke|matrix <1..24> [Welt bei matrix]");
     Console.Error.WriteLine("        VoxelBench chunks <report-full.json>");
     Console.Error.WriteLine("        VoxelBench memory <memory.jsonl>");
     Console.Error.WriteLine("        VoxelBench matrix|long-pilot|long-matrix <Messverzeichnis>");
@@ -75,6 +78,11 @@ if (!m7 && !m6 && !m5 && !va2 && !chunks && !matrix && !conversions && !memory &
 
 try
 {
+    if (d3probe)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(VoxelBench.D3.FieldProbe.Measure(args[1], int.Parse(args[2]), int.Parse(args[3]), args[0] == "d3-range-probe")));
+        return 0;
+    }
     if (m7)
     {
         bool full = args.ElementAtOrDefault(1) == "matrix";

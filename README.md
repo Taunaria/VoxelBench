@@ -1,5 +1,179 @@
 # VoxelBench
 
+## D3 · experimenteller Vergleich
+
+`python3 -B tools/run-d3-diagnostic.py 10` startet die serielle Messung nach
+einem Release-Build. Jeder Prozess prüft die veröffentlichten D1-Feldphasen vor
+seiner Zeitdiagnose. Das Archiv unter `artifacts/d3-diagnostic/` enthält Rohwerte,
+Prüfsummen, Prozesskontext und p50 je Operation. Die Kennzahlen gelten je 48 Lesevorgänge oder Änderungszyklen, je 64×64-Abfrage
+oder je Umwandlung. Die Schwellwerte für die adaptive Variante sind experimentell.
+Der vollständige Dichteverlauf wird einschließlich Aufbau, Prüfungen und Wechseln
+gesondert gemessen. Je Prozess höchstens fünf Stichproben.
+Der Instanzverlauf umfasst acht Platzierungen, zehn Änderungen einer Instanz,
+Spiegelung und Rücksetzen einschließlich der Kontrollabfragen. Für diesen
+synthetischen Fall bedeutet Kante 0, dass keine Chunkgrößen verglichen werden.
+Zwei weitere synthetische Fälle verteilen 48 Änderungen kompakt oder verstreut
+in einem 64³-Volumen. Ihre Gesamtzeiten enthalten Aufbau und Kontrollabfragen.
+Der Läufer deckt Feldzustände ab 48 Einträgen für Zeitdiagnosen ab. Gehaltenen
+Speicher schätzt er nach dem M6-Verfahren, Prozessspitzen gelten für den gesamten
+Prozess. Die archivierten Einzelwerte und die Speicherschätzung werden mit
+`tests/verify-d3-archive.py` unabhängig nachgerechnet. Die Ergebnisse gelten
+für die synthetischen Testfolgen und den jeweiligen Build, nicht für eine
+allgemeine Formatwahl oder Unity-Bildzeit. Einzel-p95 für kurze Lese- und
+Schreibzugriffe, Bereichsabfragen, `convert-full` und die einschlägigen
+VA2-Fälle sind für diesen Stand nicht verfügbar. Verworfene Reihen dürfen
+nicht als Messwerte oder als Null interpretiert werden.
+
+Die experimentellen Einzelwertläufer unter `tools/run-d3-conversion-p95.py`
+bewahren auch abgelehnte Rohdaten. `--range` misst eine Bereichsabfrage je
+Intervall; `--range-remaining` ist ausschließlich für die dokumentierte
+Fortsetzung des abgebrochenen Vorlaufs vorgesehen und setzt dessen lokales
+Statusarchiv sowie den identischen Messbuild voraus. Für jeden Lauf gelten
+der vorab festgelegte Messplan und eine bestätigte Qualitätsprüfung.
+
+### D3-Felder · Wechsel zwischen Sparse und aktiven Blöcken
+
+Der Feldversuch prüft ab 4.096 Einträgen, ob ein Verzeichnis direkt
+adressierter quadratischer Blöcke wirtschaftlich erscheint. Für Sparse
+werden 20 B je reserviertem Dictionary-Platz angesetzt (16 B Eintrag, 4 B Bucket).
+Der Ansatz für Blöcke umfasst 96 B Grundkosten, eine Referenz je möglichem
+Block und 56 B plus zwei Byte je Zelle für jeden berührten Block. Das sind
+Modellwerte für diese .NET-Konfiguration. Der Heap-Versuch prüft gehaltenen
+Speicher eines frischen Aufbaus separat. TimedLayout und FreshHeapLayout
+in den Fallrohdaten kennzeichnen beim Abstieg mögliche Unterschiede. Das Modell garantiert weder Peak-RAM noch optimale Laufzeit.
+
+Bei Ablehnung folgt die nächste Prüfung bei voller Dictionary-Kapazität.
+Dann darf das Blockmodell höchstens 25 % teurer als die vorhandene Tabelle
+sein, um einen unmittelbar folgenden Ausbau zu vermeiden. Falls selbst das
+zu teuer ist, wird beim nächsten Eintrag mit der neuen Kapazität geprüft.
+Bei Rückkehr auf 2.048 Änderungen beginnt ein neuer Zyklus. Bereits aktive Blöcke bleiben
+bis zu dieser unteren Grenze bestehen. Ein Wechsel prüft die Belegung zu
+diesem Zeitpunkt. Spätere Umverteilungen bei gleichbleibender Gesamtzahl
+lösen alleine keine Neubewertung aus. Beim Aufstieg werden nur vorhandene
+Sparse-Einträge übertragen. Der Rückweg liest nur belegte Blöcke und
+reserviert Platz für die verbleibenden Änderungen. Die 3D-Variante und
+die drei festen Vergleichsvarianten behalten ihr bisheriges Verfahren.
+
+Zusatzversuch zur Kostenaufteilung mit identischem Dichteverlauf und je
+drei rotierenden Varianten. Der alte Wechsel über die gesamte Fläche,
+das direkte Verzeichnis mit festen Schwellen und die neue Belegungsprüfung
+laufen getrennt von der regulären D3-v2-Wertung.
+
+```sh
+dotnet build experiments/d3-switch/SwitchStudy.csproj -c Release
+node "$PHASE_SCRIPT" "$RUN_ID" exclusive --adaptive -- python3 -B experiments/d3-switch/run.py
+python3 -B experiments/d3-switch/run.py <Archivpfad>
+```
+
+Die Rohdaten erfassen die Dauer des gesamten Verlaufs sowie der Schreibzugriffe
+an den tatsächlichen Prüfstellen und an der Rückschwelle. Diese
+Teilzeiten enthalten die Zugriffe selbst, verworfene Prüfungen und den
+Messaufwand. In summary.json sind ticks, up und down in Nanosekunden
+umgerechnet. Der Zusatzversuch dient der Ursachenanalyse. Die fünf
+D3-Primärvergleiche und ihre Auswertungsregeln bleiben unverändert.
+
+Seit der zweiten Optimierungsstufe initialisieren zwölf vorgeschaltete
+Dichteverläufe alle vier Layouts je Kante in jedem Prozess in derselben
+Reihenfolge. Das Feld LayoutWarmups dokumentiert diese Arbeit außerhalb
+der Messwerte. Die Warm-ups je Fall und die Rotation der eigentlichen
+Messungen sind unverändert. Damit hängt der erste Aufruf gemeinsamer
+Funktionen nicht mehr von der Startposition im Versuchsplan ab.
+
+### Messverfahren v2 für #1171
+
+Der versionierte Plan `tools/measurement-plan-v2.json` gilt für den D3-Lauf mit
+zehn Stichproben und für die vollständige VA2-Matrix. Der Runner kopiert ihn
+mit SHA-256 vor der Kalibrierung ins Kontrollarchiv. Historische Zeiten und
+neue Zykluszeiten dürfen nicht als dieselbe Messgröße verglichen werden.
+
+* Für eine vorab festgelegte Bestätigung mit höherer Präzision kann D3 mit
+  `python3 -B tools/run-d3-diagnostic.py 10 --two-blocks` gestartet werden.
+  Das Kontrollarchiv hält diese Wahl vor der Kalibrierung in `plan.json`
+  fest. Nur bei voller Freigabe werden beide v2-Blöcke ausgeführt. Die
+  Zwischenprüfung nach 12 Prozessen bleibt erhalten. Maßgeblich sind alle
+  24 Prozesse gemeinsam, unabhängig von der ersten Effektentscheidung.
+  Bei zwölf Paaren reicht das simultane Vorzeichenintervall vom kleinsten
+  bis zum größten Quotienten, bei 24 vom fünften bis zum zwanzigsten.
+  Kein dritter Block. Sicherheits- und Korrektheitsprüfungen bleiben aktiv.
+  Ohne Option gilt das bisherige adaptive Verfahren.
+* Bei Änderungen umfasst eine Einheit Aktion und Wiederherstellung. D3 write48
+  schreibt und restauriert 48 Werte, reset48 entfernt und restauriert sie,
+  insert48 fügt sie ein und entfernt sie wieder. Bei VA2 gilt das analog für
+  die jeweilige Editierfolge. Es wird keine geschätzte Resetzeit abgezogen.
+* Feste Gruppengrößen je Operation und Eingabeklasse sind für alle Varianten
+  identisch. Zeit und Allokationen im Roharchiv gelten für den ganzen Block.
+  In der Auswertung wird beides durch Batch geteilt. Die Maxima der Allokationen
+  sind Maxima der Blockmittel. Pro Prozess wird die kleinste positive Differenz
+  aus 8192 Stopwatch-Abfragen erfasst. Unter 50 solchen Schritten oder 2 µs
+  scheitert die Rohprüfung. Kurze Operationen erhalten bis zu 1024 Wiederholungen.
+* D3 vergleicht Adaptive mit Sparse, Blocks und Full im vollständigen Dichteverlauf
+  und mit Sparse bei read48 und write48 in compact und scatter (Phase 0).
+  VA2 vergleicht Active mit Sparse bei Idle und Water auf Block48 und Spread48,
+  sowie Masks und Groups jeweils mit Field bei Repair in allen zwölf B1-Welten.
+* Alle drei Kanten werden gleich gewichtet. Je unabhängigem Prozess werden
+  die Fallmediane geometrisch gemittelt und die beiden Formate gepaart.
+  Effekt ist der Median der Zeitquotienten Alternative / Referenz. Die exakten
+  Vorzeichenintervalle berücksichtigen alle neun Effekte und zwei mögliche
+  Auswertungen per Bonferroni bei 5 % Familienfehler unter unabhängigen Starts.
+  Ein Intervall vollständig unter 0,95 oder über 1,05 zeigt einen praktisch
+  relevanten Unterschied. Vollständig innerhalb dieses Bereichs gilt die
+  vorab gewählte Toleranz als eingehalten. Sonst bleibt die Richtung offen.
+* CV, Trends und Lastverdacht gelten für beide Seiten, den Quotienten und die
+  Gesamtdauer. Relative Intervallhalbbreite über 10 % sperrt das Ergebnis.
+  In full folgt bei Warnungen oder CV über 5 % ein einziger Zusatzblock.
+  Danach bleibt bei höchstens 10 % CV ohne Warnung eine eingeschränkte Wertung
+  möglich. Auffällige Einzelzellen bleiben als explorative Befunde erhalten.
+  Es gibt keine Freigabe aller Einzelzellen aus dem Primärurteil. Fehler bei
+  Korrektheit, Zeitauflösung, Last oder Bindung entwerten weiterhin die Reihe.
+  Smoke und einzelne VA2-Welten dienen nur der Diagnose.
+* `python3 -B tests/verify-adaptive-archive.py <D3-Pfad> <VA2-Pfad>` prüft
+  die gepaarten Effekte und Intervalle und spielt die archivierten Prozessdaten
+  offline mit simulierter Last ab. Der CTF-Vertrag bleibt auf Version 1.
+
+### Gemeinsamer Messvertrag v1 für D3 und VA2
+
+Nach dem Release-Build die beiden Programme einzeln aus dem Repository starten.
+Unter CTF die vom Worker bereitgestellten Werte für Helfer und Run verwenden.
+
+```sh
+node "$PHASE_SCRIPT" "$RUN_ID" exclusive --adaptive -- python3 -B tools/run-d3-diagnostic.py 10
+node "$PHASE_SCRIPT" "$RUN_ID" exclusive --adaptive -- python3 -B experiments/va2/run.py matrix
+```
+
+Der Host verantwortet Lastfenster und Prozessbindung. Nur bei vollständig fehlenden
+CTF-Messvariablen gilt der lokale Modus mit demselben Python-Aufruf ohne Helfer.
+Acht Proben im Abstand von fünf Sekunden, Median höchstens 50 %, höchstens
+eine Spitze über 75 %, zwei Kerne frei, keine erkannten kritischen Druck- oder
+Thermiksignale. Die geglätteten ps-Werte ohne eigenen Prozessbaum sind eine
+Näherung. Der lokale Modus kennt keine CTF-Warteschlange. Maximal 30 Minuten.
+Die gemeinsame Dateisperre umfasst Vorprüfung, Messung und Abschluss. Bei
+Belegung, ungültigem Vertrag oder Störung endet die Sitzung mit Exit 75.
+
+Ein eigener Prozess wärmt vor. Vier Kalibrierungen prüfen die Gesamtdauer
+mit D3 n=1 bzw. VA2 smoke, höchstens 5 % Stichproben-CV. Je zwölf D3- oder
+VA2-Starts rotieren dann die Reihenfolge vollständig. Nur full erlaubt je
+Abschnitt einen Zusatzblock nach fünf Sekunden. Beide Blöcke gehen gemeinsam
+in die Auswertung ein. Keine externe Wiederholung oder Wahl einzelner Sieger.
+`control.json` verweist auf Status, Ereignisse und Blockstatistiken unter
+`artifacts/measurement-control`. Rohdaten einschließlich Kalibrierung bleiben erhalten.
+Alte Fünferarchive behalten ihre historischen Kennzahlen.
+
+Die Laufzeitdiagnose verwendet Prozessmediane, MAD, Stichproben-CV, zweiseitige
+verteilungsfreie Medianintervalle (mindestens 95 % marginal, unabhängige Starts
+vorausgesetzt) und gepaarte Quotienten zum ersten Format. Kein simultaner
+Signifikanznachweis über alle Fälle. p95 ab 100, p99 ab 500 unabhängigen Starts.
+3/5/10 % sind vorläufige CV-Grenzen für Laufzeiten. Trend ab |r| ≥ 0,75 und
+mehr als 5 % linearer Drift, Lastverdacht ab |r| ≥ 0,75 bei mindestens zehn
+Prozentpunkten Lastspanne und CV über 3 %. Ausreißer über 3,5 skalierte MAD
+bleiben enthalten. Die v2-Freigabe bezieht sich ausschließlich auf die vorab festgelegten Vergleiche. Speicher und Allokationen werden getrennt geprüft.
+Bei CTF zählt zusätzlich die Abschlussbestätigung des Hosts. Für Unity-Player
+bleibt der gesonderte Preflight in tools/unity_host.py bestehen.
+
+`python3 -B tests/verify-d3-archive.py <Archivpfad>` rechnet p50 und
+Allokationsmediane aus den archivierten Einzelwerten unabhängig nach. Mit
+`python3 -B tests/verify-d3-diagnostic.py` lässt sich diese Prüfung ohne
+Leistungsdaten anhand künstlicher Reihen kontrollieren.
+
 Die .NET-10-CLI importiert pro Aufruf entweder eine vollständige JSONL-Datei des
 VoxelNexus-Runners für Full/Flex-Konvertierungen (#414), ein geprüftes
 [BenchmarkDotNet-Paar](#chunk-vergleich), die [vollständige Matrix](#vollständige-matrix)
@@ -1160,8 +1334,8 @@ ihren Namen angeben, etwa `python3 -B experiments/va2/run.py matrix Random-99`.
 Diese Daten bleiben in einem eigenen Archiv, ohne die erste Reihe zu ersetzen.
 
 Der kurze Lauf prüft 33 Kombinationen je Serie, die Matrix 528. Der Runner
-startet nacheinander fünf getrennte Prozesse mit rotierender Variantenreihenfolge
-und deaktivierter Tiered Compilation. Jede Datei `1.jsonl` bis `5.jsonl` enthält
+startet je Block zwölf getrennte Prozesse mit rotierender Variantenreihenfolge
+und deaktivierter Tiered Compilation. Jede Datei `1.jsonl` bis `12.jsonl` (bei Wiederholung bis `24.jsonl`) enthält
 Kopf, Fälle und Abschluss. Für einen einzelnen Diagnoselauf genügt
 `dotnet run -c Release --no-build --project src -- va2 smoke 1`.
 `context.json` bindet die Dateien per SHA-256 an Versionen, Rechner, Last vor und
@@ -1212,14 +1386,13 @@ Ausgaben aus den unveränderten Rohdaten neu erstellen. Nur eigene Archive verwe
 
 ### Messgrenzen
 
-Die Matrix verwirft 32 Aufwärmungen und misst je Serie 1.000 Vorgänge,
-beim Laden 20 Aufwärmungen und 20 Messungen. Smoke nutzt 32 bzw. 3 Messungen
-nach ebenso vielen Aufwärmungen. Änderungen werden außerhalb des Zeitfensters
-zurückgenommen. Bereits angelegte Kapazität kann erhalten bleiben. Die Kosten
+Die v2-Matrix nutzt acht Aufwärmblöcke und 32 Zeitblöcke (Laden 20).
+Smoke verwendet sechs bzw. drei Blöcke nach ebenso vielen Aufwärmblöcken.
+Änderungen schließen die Rücksetzung ein. Bereits angelegte Kapazität kann erhalten bleiben. Die Kosten
 für Aufbau und Lastwechsel bleiben von warmen Zugriffen getrennt. Median,
-p95, p99 und Maximum in Nanosekunden und allokierten Bytes beziehen sich auf
+Maximum in Nanosekunden und allokierten Bytes beziehen sich auf
 alle Stichproben je Fall und Vorgang. Zeitangaben enthalten Aufruf- und
-Uhrenaufwand. Die hohen Perzentile der 100 Ladevorgänge sind nur Orientierung.
+Uhrenaufwand. Hohe Perzentile bleiben bei zu wenigen Prozessen offen.
 
 Wie in A3 werden nach vollständiger Speicherbereinigung N und 2N unabhängige
 Welten mit Index gemessen. Der Zuwachs je Welt wird gegen die Differenz von N
